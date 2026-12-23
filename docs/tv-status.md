@@ -33,9 +33,13 @@ On webOS 5 a developer app is denied the installed-app and launch-point lists, s
 
 On a TV configured with CleanFrame as the default Home app, the owner confirmed the 0.6.2 Dock looked right and reported slow navigation. With 0.6.3, the TV reported Stremio in the foreground after the first number shortcut and CleanFrame after the Home key. This checks app switching only. The package does not set the default Home preference.
 
+With 0.7.0 on that TV, the owner used it with the remote and reported that it works. The report was general and did not go through the list under Not yet confirmed.
+
+Before that report, 0.7.0 was driven on the same TV with remote key codes sent through its Web Inspector. Home, the Inputs list, All apps, the Hold OK menus on a Home app and on an All apps tile, all seven Settings categories and Picture mode opened with no page errors. The settings saved by 0.6.4 were unchanged after the upgrade. Measured in the page, the second frame after each of twelve arrow presses on the Dock came 13 to 23 ms after the key. This checks that the screens render and that keys reach the page on Chromium 68. It is not an owner observation and does not show how the remote feels.
+
 ## Not yet confirmed
 
-0.7.0 redesigns Home, Inputs, All apps and Settings and has been checked only in the browser. Nothing in it has been seen on a TV yet. On the reference TV, check: the Dock and List Home with each glass, Hold OK and the app menu, moving an app, the launch screen when an app opens and when a launch is refused, the Inputs list and renaming an input, All apps with the fixed-ID fallback, each Settings category with the live preview, wallpaper preview and apply, Home apps, Picture mode with Left/Right, and how responsive the arrows and the Magic Remote feel. The confirmations above were made on 0.6.x, whose Settings, All apps and Inputs screens 0.7.0 replaces.
+0.7.0 redesigns Home, Inputs, All apps and Settings. The owner has seen it working on the default Home TV (see above), and it has not been run in the Developer Mode setup. These have not been reported one by one: the Dock and List Home with each glass, Hold OK and the app menu, moving an app, the launch screen when an app opens and when a launch is refused, the Inputs list and renaming an input, All apps with the fixed-ID fallback, each Settings category with the live preview, wallpaper preview and apply, Home apps, Picture mode with Left/Right, and how responsive the arrows and the Magic Remote feel. The confirmations under Confirmed by the owner were made on 0.6.x, whose Settings, All apps and Inputs screens 0.7.0 replaces.
 
 Record a result here only after the owner has seen it on the TV. Command success (install or launch returning without error) is not a visible result. Browser checks establish source behaviour; CPU-throttled Chromium timings are not TV benchmarks. Current browser checks are described in [testing](testing.md).
 
