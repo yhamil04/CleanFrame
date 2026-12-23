@@ -1934,7 +1934,7 @@
     ev.preventDefault(); touched();
     if (t.id === 'picture') { wheelAt = now + 3 * WHEEL_MS; press('wake'); return; }
     if (!ev.deltaY || now - wheelAt < WHEEL_MS) return;
-    wheelAt = now;
+    wheelAt = now; clearHold();
     press(ev.deltaY < 0 ? across ? 'left' : 'up' : across ? 'right' : 'down');
   });
   /* Hold OK opens the menu for an app or an input, so on those views OK acts on release. A

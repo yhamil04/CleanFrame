@@ -352,8 +352,11 @@ try {
     await page({ catalogFailure: true, launchMs: 4000 });
     await nav('up', 'ok'); await loaded(); s = await state();
     check('A failed read still offers Live TV, and Try again', same(s.inputs.items, ['@livetv', '@retry']) && (await actions()).includes('inputs.retry'), s.inputs);
-    s = await nav('hold'); await answered(1);
-    check('Live TV works before the TV lists its inputs, even on a long OK', s.launching === 'Switching to Live TV' && s.view !== 'menu' && same(await launches(), [LIVETV]), s.launching);
+    s = await nav('ok'); await answered(1);
+    check('Live TV works before the TV lists its inputs', s.launching === 'Switching to Live TV' && same(await launches(), [LIVETV]), s.launching);
+    await nav('back'); await nav('ok'); await loaded();
+    s = await nav('hold'); await answered(2);
+    check('...and on a long OK', s.launching === 'Switching to Live TV' && s.view !== 'menu' && (await launches()).length === 2, s.launching);
     await nav('back'); await nav('ok'); await loaded();
     await tv({ catalogFailure: false });
     await nav('down', 'ok'); await loaded(); s = await state();
@@ -940,6 +943,13 @@ try {
     check('The wheel steps along the dock, one app at a time', same(stepped, ['primevideo', 'disneyplus']), stepped);
     await current.waitForTimeout(200); await current.mouse.wheel(0, -100);
     check('...and back', (await state()).selected === 'primevideo');
+    await current.waitForTimeout(200);
+    await current.evaluate(() => {
+      const ok = type => { const e = new KeyboardEvent(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, 'keyCode', { get: () => 13 }); document.dispatchEvent(e); };
+      ok('keydown'); document.getElementById('stage').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })); ok('keyup');
+    });
+    check('A wheel step while OK is down cancels that OK', (await state()).selected === 'disneyplus' && !(await state()).launching && (await launches()).length === 1);
+    await current.waitForTimeout(200); await current.mouse.wheel(0, -100);
     [x, y] = await centre('util.inputs'); await current.mouse.click(x, y); await loaded();
     [x, y] = await centre('inputs.open.' + HDMI2); await current.mouse.move(x, y);
     check('Hover moves through Inputs', (await state()).inputs.index === 2 && (await where()).focusCount === 1);
