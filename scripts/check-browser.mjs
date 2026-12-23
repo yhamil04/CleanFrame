@@ -4,22 +4,35 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { openPreview, root } from './browser.mjs';
 
 const KEY = 'cleanframe.home.v1';
-// The tracked app ID; the adapter filters its own launch point by it.
-const APP_ID = JSON.parse(readFileSync(new URL('../app/appinfo.json', import.meta.url), 'utf8')).id;
+// The tracked app ID and version; the adapter filters its own launch point by the ID.
+const INFO = JSON.parse(readFileSync(new URL('../app/appinfo.json', import.meta.url), 'utf8'));
+const APP_ID = INFO.id, VERSION = INFO.version;
 const PRIMARY = ['netflix', 'youtube', 'primevideo', 'disneyplus'];
 const IDS = ['netflix', 'youtube.leanback.v4', 'amazon', 'com.disney.disneyplus-prod'];
 const NAMES = ['Netflix', 'YouTube', 'Prime Video', 'Disney+'];
 const EXTRA = 'com.example.familyapp', EXTRA2 = 'com.example.morningnews', BROWSER = 'com.webos.app.browser';
+const MUSIC = 'com.apple.applemusic', GONE = 'com.example.gone';
+const LIVETV = 'com.webos.app.livetv', HDMI1 = 'com.webos.app.hdmi1', HDMI2 = 'com.webos.app.hdmi2';
 const UNSAFE_NAME = 'Family <img src=x onerror="window.__catalogXss=1"> & TV';
 // Installed apps that the adapter also knows as fallback candidates.
-const KNOWN_EXTRAS = [['com.apple.appletv', 'Apple TV'], ['spotify-beehive', 'Spotify'], ['com.apple.applemusic', 'Apple Music'], ['tv.twitch.tv.starshot.lg', 'Twitch'], [BROWSER, 'Web Browser']];
-const CATALOG = IDS.map((id, i) => ({ id, name: NAMES[i], show: true, iconPath: '' })).concat(KNOWN_EXTRAS.map(([id, name]) => ({ id, name, show: true, iconPath: '' }))).concat([
-  { id: EXTRA, name: UNSAFE_NAME, show: true, iconPath: '' },
-  { id: EXTRA2, name: 'Morning News', show: true, iconPath: '' },
+const KNOWN_EXTRAS = [['com.apple.appletv', 'Apple TV'], ['spotify-beehive', 'Spotify'], [MUSIC, 'Apple Music'], ['tv.twitch.tv.starshot.lg', 'Twitch'], [BROWSER, 'Web Browser']];
+const INPUTS = [[LIVETV, 'Live TV'], [HDMI1, 'HDMI 1'], [HDMI2, 'HDMI 2']];
+const point = ([id, name]) => ({ id, name, show: true, iconPath: '' });
+const CATALOG = IDS.map((id, i) => point([id, NAMES[i]])).concat(KNOWN_EXTRAS.map(point), INPUTS.map(point), [
+  point([EXTRA, UNSAFE_NAME]),
+  point([EXTRA2, 'Morning News']),
   { id: APP_ID, name: 'CleanFrame', show: true },
   { id: 'com.webos.app.discovery', name: 'LG Content Store', show: true },
   { id: 'netflix', name: 'Netflix', show: true }
 ]);
+// What All apps should list: apps first, then inputs, each by name.
+const byName = (a, b) => a[1].toLowerCase().localeCompare(b[1].toLowerCase());
+const APP_LIST = PRIMARY.map((id, i) => [id, NAMES[i]]).concat(KNOWN_EXTRAS, [[EXTRA, UNSAFE_NAME], [EXTRA2, 'Morning News']]).sort(byName).map(a => a[0]);
+const INPUT_LIST = INPUTS.slice().sort(byName).map(a => a[0]);
+const NINE = PRIMARY.concat(KNOWN_EXTRAS.map(a => a[0]));
+const RECORDS = KNOWN_EXTRAS.map(([id, name]) => ({ id, appId: id, name, brand: '', icon: '' }));
+const FULL = 'Home holds nine apps. Remove one first.', LAST = 'Home needs at least one app.', UNSAVED = 'Couldn’t save. Nothing changed.';
+const SHIFTS = [[2, 1], [-1, 3], [-3, 1], [-2, -2], [1, -3], [3, -1]];
 const walls = JSON.parse(readFileSync(root + 'app/assets/wallpapers/SOURCES.json', 'utf8'));
 const out = root + '.local/qa/';
 mkdirSync(out, { recursive: true });
@@ -45,13 +58,13 @@ async function run(name, fn) {
 async function closePage() { if (current) { current.__closing = true; await current.close(); current = null; } }
 
 // Production still calls its unmodified device.js adapter.
-function installHarness({ seed, legacy, mock, catalog, appId, minuteMs, catalogFailure, noFontAPI, storageFailure }) {
+function installHarness({ seed, legacy, mock, catalog, appId, timing, catalogFailure, noFontAPI, storageFailure }) {
   if (!sessionStorage.getItem('__cleanframe_seeded')) {
     if (seed !== undefined) localStorage.setItem('cleanframe.home.v1', typeof seed === 'string' ? seed : JSON.stringify(seed));
     if (legacy !== undefined) localStorage.setItem('cleanframe.shore.v1', typeof legacy === 'string' ? legacy : JSON.stringify(legacy));
     sessionStorage.setItem('__cleanframe_seeded', '1');
   }
-  window.ShoreQA = { minuteMs };
+  window.ShoreQA = timing;
   window.__failWrites = !!storageFailure;
   window.__storageAttempts = 0;
   const set = Storage.prototype.setItem;
@@ -67,7 +80,7 @@ function installHarness({ seed, legacy, mock, catalog, appId, minuteMs, catalogF
   };
   if (noFontAPI) Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
   if (!mock) return;
-  window.__tv = { catalog, catalogFailure: !!catalogFailure, catalogDenied: false, launchFailure: false, holdCatalog: false, pending: [], calls: [], catalogCalls: 0, appsOptions: [] };
+  window.__tv = { catalog, catalogFailure: !!catalogFailure, catalogDenied: false, launchFailure: false, holdCatalog: false, pending: [], calls: [], answered: 0, catalogCalls: 0, appsOptions: [] };
   // Record the options each catalogue request passes to the unmodified adapter.
   let device;
   Object.defineProperty(window, 'FrameDevice', { configurable: true, get: () => device, set: value => {
@@ -76,7 +89,7 @@ function installHarness({ seed, legacy, mock, catalog, appId, minuteMs, catalogF
     device = value;
   } });
   // webOS application manager over PalmServiceBridge: listLaunchPoints and launch.
-  const reply = (bridge, value) => setTimeout(() => bridge.onservicecallback(JSON.stringify(value)), 0);
+  const reply = (bridge, value, then) => setTimeout(() => { bridge.onservicecallback(JSON.stringify(value)); if (then) then(); }, 0);
   const points = list => ({ returnValue: true, launchPoints: list.map(a => ({ id: a.id, title: a.name, icon: a.iconPath || '' })) });
   window.PalmSystem = { identifier: appId + ' 1001' };
   window.PalmServiceBridge = function () {};
@@ -91,11 +104,12 @@ function installHarness({ seed, legacy, mock, catalog, appId, minuteMs, catalogF
       reply(bridge, { returnValue: true, exist: tv.catalog.some(a => a.id === params.appId) });
     } else if (method === 'launch') {
       tv.calls.push({ method: 'launch', id: params.id });
-      reply(bridge, tv.launchFailure ? { returnValue: false, errorCode: -101, errorText: 'App unavailable for QA' } : { returnValue: true, processId: '1' });
+      reply(bridge, tv.launchFailure ? { returnValue: false, errorCode: -101, errorText: 'App unavailable for QA' } : { returnValue: true, processId: '1' }, () => { tv.answered++; });
     } else reply(bridge, { returnValue: false, errorText: 'Unknown method' });
   };
 }
-async function page(options = {}) {
+// Short toast, launch-screen and Hold OK times keep the run quick; a section overrides them as needed.
+async function page({ minuteMs = 60000, toastMs = 1500, launchMs = 300, holdMs = 150, ...options } = {}) {
   current = await preview.browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const owner = current;
   current.setDefaultTimeout(10000);
@@ -109,1238 +123,1005 @@ async function page(options = {}) {
     if (expected.some(s => request.url().includes(s))) report.expectedNetworkFailures.push(failure);
     else if (failure.error !== 'net::ERR_ABORTED') report.pageErrors.push(failure);
   });
-  await current.addInitScript(installHarness, { mock: true, catalog: CATALOG, appId: APP_ID, minuteMs: 60000, seed: baseline(), ...options });
+  await current.addInitScript(installHarness, { mock: true, catalog: CATALOG, appId: APP_ID, timing: { minuteMs, toastMs, launchMs, holdMs }, seed: baseline(), ...options });
   await current.goto(preview.baseURL + '/home/');
   await ready();
   await current.waitForLoadState('networkidle');
   return current;
 }
 const state = () => current.evaluate(() => ShoreQA.state());
+const where = () => current.evaluate(() => ShoreQA.where());
 const stored = () => current.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
 const call = (method, ...args) => current.evaluate(([m, a]) => ShoreQA[m](...a), [method, args]);
 const ready = () => current.waitForFunction(() => window.ShoreQA && typeof ShoreQA.ready === 'function' && ShoreQA.ready(), null, { timeout: 15000 });
 const nav = (...keys) => call('nav', keys);
+const actions = () => call('actions');
 async function act(action) { const result = await call('activate', action); if (result === null || result === false) throw Error('Action unavailable: ' + action); return result; }
 async function scene(name) { await call('scene', name); await current.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
 async function look(patch) { await call('look', patch); await ready(); }
-async function group(name) {
-  await scene('settings'); await act('settings.group.' + name);
-  await current.waitForFunction(expected => ShoreQA.state().settingsGroup === expected, name);
-}
-const settingsSnapshot = () => current.evaluate(() => {
-  const s = ShoreQA.state();
-  const rendered = [...document.getElementById('stage').classList].filter(c => /^(bg|l|a|u|f|m|font)-/.test(c)).sort();
-  return { stored: localStorage.getItem('cleanframe.home.v1'), committed: s.committed, shown: s.shown, rendered, writes: s.writes, storageAttempts: window.__storageAttempts };
-});
-const choice = (axis, value) => act('choice.' + axis + '.' + value);
-const radios = () => current.evaluate(() => [...document.querySelectorAll('#stage [role="radio"]')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => ({ action: e.getAttribute('data-action'), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', focused: e.classList.contains('is-focus'), text: e.textContent.trim() })));
-async function focusedChoice() {
-  const action = (await state()).focusAction;
-  return (await radios()).find(r => r.action === action);
-}
-async function unselectedChoice() {
-  for (const direction of ['right', 'right', 'down', 'left', 'left', 'down', 'right', 'right', 'down']) {
-    await nav(direction);
-    const radio = await focusedChoice();
-    if (radio && radio.checked === 'false' && !radio.disabled) return radio;
-  }
-  throw Error('Remote could not reach an unselected choice');
-}
-async function walkEnabledChoices() {
-  const visited = [];
-  for (const direction of ['down', 'down', 'right', 'right', 'up', 'left', 'left', 'down', 'down', 'up', 'up']) {
-    await nav(direction);
-    const focus = await current.evaluate(() => {
-      const action = ShoreQA.state().focusAction;
-      const el = [...document.querySelectorAll('#stage [data-action]')].find(e => e.getAttribute('data-action') === action && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
-      return { action, exists: !!el, disabled: el?.getAttribute('aria-disabled') === 'true', count: ShoreQA.where().focusCount };
-    });
-    visited.push(focus.action);
-    if (!focus.exists || focus.disabled || focus.count !== 1) throw Error('Remote ' + direction + ' focused an unavailable choice: ' + JSON.stringify(focus));
-  }
-  return visited;
-}
-async function wallpaper() {
-  await group('background'); await act('background.wallpaper');
-  await current.waitForFunction(() => ShoreQA.state().view === 'wallpaper' && ShoreQA.state().settingsGroup === 'wallpaper');
-}
-const wallpaperSettled = id => current.waitForFunction(expected => !ShoreQA.state().pending && ShoreQA.state().shown.wall === expected, id);
-const wallpaperRowVisible = id => current.waitForFunction(expected => {
-  const list = document.querySelector('.wallpaper-list'), row = document.querySelector('[data-action="wallpaper.choose.' + expected + '"]');
-  if (!list || !row || getComputedStyle(row).visibility === 'hidden') return false;
-  const bounds = list.getBoundingClientRect(), r = row.getBoundingClientRect();
-  return r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
-}, id);
-const wallpaperSaved = () => current.evaluate(() => {
-  const s = ShoreQA.state(), bg = document.getElementById('sheetBg'), veil = document.querySelector('.sheet-veil');
-  const bgStyle = getComputedStyle(bg), veilStyle = getComputedStyle(veil);
-  return { stored: localStorage.getItem('cleanframe.home.v1'), committed: s.committed, writes: s.writes, attempts: window.__storageAttempts,
-    backdrop: { src: bg.currentSrc || bg.src, opacity: bgStyle.opacity, filter: bgStyle.filter, veil: veilStyle.background, veilOpacity: veilStyle.opacity } };
-});
-const wallpaperApplied = () => current.locator('.wallpaper-choice[aria-checked="true"]').evaluateAll(elements => elements.map(e => e.getAttribute('data-action')));
-const wallpaperBundle = () => current.evaluate(() => Object.fromEntries(['photo', 'matImg', 'phFieldImg', 'phFieldImgAlt', 'utFieldImg', 'utFieldImgAlt'].map(id => [id, document.getElementById(id).currentSrc || document.getElementById(id).src])));
-const previewFrame = () => current.evaluate(() => {
-  const e = document.getElementById('scene'), r = e.getBoundingClientRect(), css = getComputedStyle(e);
-  return { x: r.x, y: r.y, width: r.width, height: r.height, radius: css.borderRadius, transform: css.transform };
-});
-const wallpaperListGeometry = () => current.evaluate(() => {
-  const list = document.querySelector('.wallpaper-list'), bounds = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.wallpaper-choice')];
-  const fullyVisible = [], partlyVisible = [], clippedParts = [];
-  rows.forEach(row => {
-    const r = row.getBoundingClientRect(), action = row.getAttribute('data-action');
-    const visible = getComputedStyle(row).visibility !== 'hidden';
-    if (visible && r.bottom > bounds.top + 1 && r.top < bounds.bottom - 1) partlyVisible.push(action);
-    if (visible && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1) fullyVisible.push(action);
-    const parts = [...row.querySelectorAll('.setting-name, .setting-tick svg')].map(e => e.getBoundingClientRect());
-    if (parts.some(p => p.x < r.x - 1 || p.right > r.right + 1 || p.y < r.y - 1 || p.bottom > r.bottom + 1)) clippedParts.push(action);
-    const name = row.querySelector('.setting-name'), tick = row.querySelector('.setting-tick svg');
-    if (name && tick && name.getBoundingClientRect().right > tick.getBoundingClientRect().left + 1) clippedParts.push(action);
-  });
-  return { fullyVisible, partlyVisible, clippedParts, focus: ShoreQA.state().focusAction, bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, top: ShoreQA.state().wallpaperPicker.top };
-});
-async function editor() { await scene('settings'); await act('settings.editor'); await current.waitForFunction(() => document.querySelector('[data-action^="editor.move."]')); await current.waitForFunction(() => !ShoreQA.state().catalog.loading); }
-async function remove(id) { await act('editor.move.' + id); await nav('back', 'right', 'ok'); }
-async function library() { await scene('home'); await act('util.apps'); await current.waitForFunction(() => !ShoreQA.state().catalog.loading); }
+const loaded = () => current.waitForFunction(() => !ShoreQA.state().catalog.loading);
+const tv = patch => current.evaluate(p => { Object.assign(window.__tv, p); }, patch);
+const releaseCatalog = () => current.evaluate(() => { const t = window.__tv; t.holdCatalog = false; t.pending.shift().ok(t.catalog); });
+const lastOptions = () => current.evaluate(() => window.__tv.appsOptions.slice(-1)[0]);
+const launches = () => current.evaluate(() => window.__tv.calls.map(c => c.id));
+// The mock answers on a later task, so wait for the answer before the next device call.
+const answered = n => current.waitForFunction(count => window.__tv.answered >= count, n);
+const failWrites = on => current.evaluate(value => { window.__failWrites = value; }, on);
+const hide = value => current.evaluate(v => window.__setHidden(v), value);
+const classes = () => current.evaluate(() => [...document.getElementById('stage').classList]);
+const text = selector => current.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, selector);
+const shows = selector => current.evaluate(s => [...document.querySelectorAll(s)].some(e => { const c = getComputedStyle(e); return e.getClientRects().length > 0 && c.visibility !== 'hidden'; }), selector);
+const rest = () => current.waitForTimeout(450);
+// Leaving Settings slides the Home scene back to full size; wait before measuring it.
+const sceneRest = () => current.waitForFunction(() => /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/.test(getComputedStyle(document.querySelector('.scene')).transform));
+const chip = () => text('#sheet .pchip');
+const photo = () => current.evaluate(() => { const p = document.getElementById('photo'); return p.currentSrc || p.src; });
+const centre = async action => { const b = await current.locator('[data-action="' + action + '"]').first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+// A remote key as webOS sends it: a keyCode on the document. Returns whether CleanFrame took it.
+const key = (code, type = 'keydown', init = {}) => current.evaluate(([c, t, i]) => {
+  const e = new KeyboardEvent(t, { bubbles: true, cancelable: true, ...i });
+  Object.defineProperty(e, 'keyCode', { get: () => c });
+  document.dispatchEvent(e);
+  return e.defaultPrevented;
+}, [code, type, init]);
+const tap = async code => { await key(code); await key(code, 'keyup'); };
+const previewShown = id => current.waitForFunction(expected => { const s = ShoreQA.state(), p = s.wallpaperPicker; return !s.pending && p && p.shown === expected && !p.pending; }, id);
 async function noLiveFilters() {
   return current.evaluate(() => [...document.querySelectorAll('#stage, #stage *')].filter(e => e.getClientRects().length).map(e => {
     const s = getComputedStyle(e); return { tag: e.tagName, cls: e.className, filter: s.filter, backdrop: s.backdropFilter || s.webkitBackdropFilter || 'none' };
   }).filter(s => /blur|url\(/.test(s.filter) || s.backdrop !== 'none'));
 }
+// Offset of each visible glass field from the photo it is cut from, in stage pixels.
+const registration = () => current.evaluate(() => {
+  const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1920;
+  return [...document.querySelectorAll('.ph-plate.is-current .ph-field-img, #matImg, #utFieldImg')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => { const r = e.getBoundingClientRect(); return { id: e.id, dx: (r.left - st.left) / k, dy: (r.top - st.top) / k }; });
+});
+const registered = list => list.length > 0 && list.every(r => Math.abs(r.dx) < .6 && Math.abs(r.dy) < .6);
 
 try {
   preview = await openPreview();
-  await run('Legacy preference migration', async () => {
+
+  await run('Saved preferences migrate', async () => {
     for (const theme of ['list', 'shore', 'grid']) {
       await page({ seed: baseline({ theme, dock: ['youtube', 'netflix'], wallpaper: walls[1].id, lastApp: 'youtube', mode: '15' }) });
-      const s = await state();
-      check(theme + ' preserves order, wallpaper and rotation', same(s.dock, ['youtube', 'netflix']) && s.wallpaper === walls[1].id && s.mode === '15' && s.lastApp === 'youtube', s);
-      check(theme + ' maps to intended two-layout appearance', s.look.layout === (theme === 'list' ? 'list' : 'dock') && s.look.bg === (theme === 'list' ? 'dark' : 'photo'), s.look);
+      const s = await state(), list = theme === 'list', cls = await classes();
+      check(theme + ' keeps order, wallpaper, rotation and last app', same(s.home, ['youtube', 'netflix']) && s.wallpaper === walls[1].id && s.mode === '15' && s.lastApp === 'youtube' && s.selected === 'youtube', s);
+      check(theme + ' maps to the matching look', same([s.look.layout, s.look.bg, s.look.apps, s.look.focus], list ? ['list', 'dark', 'text', 'type'] : ['dock', 'photo', 'both', 'glass']), s.look);
+      check(theme + ' renders that look', cls.includes(list ? 'l-list' : 'l-dock') && cls.includes(list ? 'bg-dark' : 'bg-photo'), cls);
       await closePage();
     }
     await page({ seed: undefined, legacy: baseline({ theme: 'list', dock: ['netflix'], lastApp: 'netflix' }) });
-    check('Old shore key is read', (await state()).dock.length === 1 && (await state()).look.layout === 'list');
+    const saved = await stored();
+    check('The old key is read and saved under the current key', same((await state()).home, ['netflix']) && saved.version === 2 && same(saved.home, ['netflix']) && same(saved.dock, ['netflix']) && saved.theme === 'list' && saved.look.layout === 'list' && saved.wallpaper === walls[0].id, saved);
     await look({ controls: 'text' });
-    check('Next completed edit writes stable home key', (await stored()).dock[0] === 'netflix');
     await current.reload(); await ready();
-    check('Migrated preferences survive reload', (await state()).look.controls === 'text' && (await state()).dock[0] === 'netflix');
-  });
-  await run('Invalid preferences and saved native pins', async () => {
-    await page({ seed: '{broken', legacy: baseline({ dock: ['netflix'], lastApp: 'netflix' }) });
-    check('Malformed primary recovers valid legacy key', same((await state()).dock, ['netflix']));
-    await closePage();
-    await page({ seed: { dock: [], wallpaper: 'missing', mode: 'constructor', theme: 'constructor' } });
     const s = await state();
-    check('Invalid values recover usable bounded Home', s.dock.length >= 1 && s.dock.length <= 9 && walls.some(w => w.id === s.wallpaper) && ['fixed', 'open', '5', '15', '60'].includes(s.mode), s);
-    await closePage();
-    await page({ seed: baseline({ dock: [EXTRA, 'netflix'], lastApp: EXTRA }), catalogFailure: true });
-    await library();
-    check('Discovery failure preserves saved native pin', (await state()).dock.includes(EXTRA));
+    check('A later change survives a reload', s.look.controls === 'text' && s.look.layout === 'list' && same(s.home, ['netflix']), s.look);
   });
-  await run('Startup fallbacks remain usable', async () => {
+
+  await run('Invalid preferences recover', async () => {
+    await page({ seed: '{broken', legacy: baseline({ dock: ['netflix'], lastApp: 'netflix' }) });
+    check('A broken save falls back to the old key', same((await state()).home, ['netflix']));
+    await closePage();
+    await page({ seed: '{broken' });
+    let s = await state();
+    check('A broken save alone gives the default Home', same(s.home, PRIMARY) && s.look.bg === 'photo' && s.look.layout === 'dock' && s.storageOk && (await where()).focusCount === 1, s);
+    await closePage();
+    await page({ seed: { dock: [], wallpaper: 'missing', mode: 'constructor', theme: 'constructor', clock: 'x', date: 1, idle: '7', shift: null } });
+    s = await state();
+    check('Invalid values fall back to defaults', same(s.home, PRIMARY) && s.wallpaper === walls[0].id && s.mode === 'fixed' && same([s.clock, s.date, s.idle, s.shift], ['12', 'off', 'off', 'off']), s);
+    await closePage();
+    const dotted = [1, 2, 3, 4, 5, 6, 7, 8].map(n => 'x.a' + n);
+    await page({ seed: baseline({ dock: ['constructor', '__proto__', '<script>', 'netflix', 'netflix', 'nodots', 'com.example.kept'].concat(dotted), lastApp: 'gone' }) });
+    s = await state();
+    check('Home ids are filtered, deduplicated and capped at nine', same(s.home, ['netflix', 'com.example.kept'].concat(dotted.slice(0, 7))) && s.lastApp === 'netflix', s.home);
+    check('An unknown app id gets a placeholder name', await text('[data-action="home.app.com.example.kept"] .tile-name') === 'kept');
+    await closePage();
+    await page({ catalogFailure: true, seed: baseline({ dock: [EXTRA, 'netflix'], lastApp: EXTRA, appRecords: [{ id: EXTRA, appId: EXTRA, name: UNSAFE_NAME, brand: 'evil', icon: 'javascript:alert(1)' }],
+      inputNames: { [HDMI1]: 'PlayStation', [HDMI2]: '<b>Evil</b>', constructor: 'Xbox' }, clock: '24', date: 'on', idle: '15', shift: 'on' }) });
+    s = await state();
+    check('A saved app record keeps its place and name', same(s.home, [EXTRA, 'netflix']) && await text('[data-action="home.app.' + EXTRA + '"] .tile-name') === UNSAFE_NAME, s.home);
+    check('Saved names never run as markup', await current.evaluate(() => window.__catalogXss === undefined && !document.querySelector('#stage img[onerror]')));
+    check('Only preset input names for safe ids survive', same(s.inputNames, { [HDMI1]: 'PlayStation' }), s.inputNames);
+    check('Saved clock and Picture mode options load', same([s.clock, s.date, s.idle, s.shift], ['24', 'on', '15', 'on']));
+    const record = s.appRecords.find(r => r.id === EXTRA);
+    check('Unsafe record fields are dropped', record && record.brand === '' && record.icon === '', s.appRecords);
+    await scene('apps'); await loaded();
+    s = await state();
+    check('A failed catalogue keeps the saved app on Home', s.home.includes(EXTRA) && !!s.catalog.error, s.catalog);
+  });
+
+  await run('Startup fallbacks', async () => {
     await page({ noFontAPI: true });
-    check('Missing font-loading API has usable baseline Home', (await state()).look.font === 'manrope' && (await call('where')).focusCount === 1);
+    check('Home works without the font-loading API', (await state()).look.font === 'manrope' && (await where()).focusCount === 1);
+    await closePage();
+    await page({ seed: baseline({ mode: 'open' }) });
+    let s = await state();
+    check('"Each time Home opens" advances the photo at start', s.wallpaper === walls[1].id && s.shown.wall === walls[1].id && (await stored()).wallpaper === walls[1].id && (await photo()).includes(walls[1].id), s.wallpaper);
     await closePage();
     await page({ seed: baseline({ mode: 'open' }), storageFailure: true });
-    check('Failed open-mode write retains prior photo', (await state()).wallpaper === walls[0].id && (await stored()).wallpaper === walls[0].id);
+    s = await state();
+    check('A failed save at start keeps the saved photo', s.wallpaper === walls[0].id && (await stored()).wallpaper === walls[0].id && s.storageOk === false, s.wallpaper);
+    check('Home stays usable when storage fails', (await where()).focusCount === 1 && (await nav('right')).selected === 'youtube');
   });
-  await run('Dock focus moves without measuring a stationary row', async () => {
-    const dock = PRIMARY.concat(KNOWN_EXTRAS.map(([id]) => id));
-    await page({ seed: baseline({ dock }) });
-    await current.waitForTimeout(300);
-    const move = await current.evaluate(() => {
-      const original = Element.prototype.getBoundingClientRect;
-      let reads = 0;
-      Element.prototype.getBoundingClientRect = function () { reads++; return original.call(this); };
-      try { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true })); }
-      finally { Element.prototype.getBoundingClientRect = original; }
-      const plate = document.getElementById('plate'), tile = document.querySelector('.tile.is-focus');
-      return { reads, aligned: Math.abs(plate.getBoundingClientRect().left - tile.getBoundingClientRect().left) < 1, ...ShoreQA.where() };
-    });
-    check('Focus and highlight move together on the first frame', !move.reads && move.aligned && move.focusCount === 1 && move.focusAction === 'home.app.youtube', move);
-    for (const [direction, end] of [['right', dock.at(-1)], ['left', dock[0]]]) {
-      await nav(...dock.map(() => direction));
-      await current.waitForTimeout(250);
-      const where = await call('where');
-      check('Held ' + direction + ' reaches a visible end tile', where.focusCount === 1 && where.focusAction === 'home.app.' + end && await current.locator('.tile.is-focus:not(.is-outside-icon)').count() === 1, where);
-    }
-  });
-  await run('Real catalogue and native launch boundary', async () => {
-    await page(); await library();
-    const names = await current.locator('[data-action^="apps.open."] .label').allTextContents();
-    check('Launch points exclude system screens, self and duplicates', names.length === 11 && names.filter(n => n === 'Netflix').length === 1 && !names.includes('CleanFrame') && !names.includes('LG Content Store'), names);
-    check('Installed names stay text, including HTML punctuation', names.includes(UNSAFE_NAME) && !(await current.evaluate(() => window.__catalogXss)));
-    check('Exploration fixtures do not appear', !names.includes('Plex') && !names.includes('Jellyfin'));
-    await act('apps.open.' + BROWSER); await current.waitForFunction(() => __tv.calls.length > 0);
-    check('Installed app launches its webOS ID', (await current.evaluate(() => __tv.calls.at(-1))).id === BROWSER);
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await scene('home'); await act('home.app.netflix'); await current.waitForFunction(() => __tv.calls.length === 2);
-    check('Primary app keeps verified target', (await current.evaluate(() => __tv.calls.at(-1))).id === IDS[PRIMARY.indexOf('netflix')]);
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    check('Home controls are Live TV, All apps and Settings', same((await call('actions')).filter(a => a.startsWith('util.')), ['util.tv', 'util.apps', 'util.settings']));
-    await act('util.tv'); await current.waitForFunction(() => __tv.calls.length === 3);
-    check('Live TV opens the webOS tuner app', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.webos.app.livetv');
-    await current.evaluate(() => window.dispatchEvent(new Event('focus'))); await group('tv'); await act('tv.home');
-    await current.waitForFunction(() => __tv.calls.length === 4);
-    check('LG Home opens the webOS home app', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.webos.app.home');
-    await current.evaluate(() => window.dispatchEvent(new Event('focus'))); await group('tv'); await act('tv.settings');
-    await current.waitForFunction(() => __tv.calls.length === 5);
-    check('TV settings opens the webOS settings app', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.palm.app.settings');
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    for (const layout of ['dock', 'list']) {
-      await scene('home'); await look({ layout }); await nav(layout === 'dock' ? 'right' : 'down');
-      const selected = (await state()).selected;
-      await current.keyboard.press('Escape');
-      await nav('back');
-      const where = await call('where');
-      check('Back stays on Home with no launch in ' + layout, where.view === 'home' && where.focusCount === 1 && (await state()).selected === selected && (await current.evaluate(() => __tv.calls.length)) === 5, where);
-      await group('tv');
-      await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
-      check('Relaunch closes Settings and keeps selection in ' + layout, (await state()).view === 'home' && (await state()).selected === selected && (await call('where')).focusCount === 1);
-    }
-    await current.evaluate(() => { window.dispatchEvent(new Event('focus')); __tv.launchFailure = true; });
-    await scene('home'); await act('home.app.netflix'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
-    check('Launch failure is shown', /could not|unavailable|try again/i.test(await current.locator('#stage').innerText()));
-  });
-  await run('Catalogue failure and retry', async () => {
-    await page({ catalogFailure: true }); await library();
-    check('Catalogue failure leaves Home intact', same((await state()).dock, PRIMARY));
-    await current.evaluate(() => { __tv.catalogFailure = false; }); await act('apps.retry');
-    await current.waitForSelector('[data-action="apps.open.' + EXTRA + '"]');
-    check('Retry displays real installed names', (await current.locator('[data-action^="apps.open."]').count()) === 11);
-  });
-  await run('Denied launch-point list uses the known apps', async () => {
-    await page({ catalogFailure: true });
-    await current.evaluate(() => { __tv.catalogDenied = true; }); await library();
-    const names = await current.locator('[data-action^="apps.open."] .label').allTextContents();
-    check('Denial lists the installed known apps without an error', same(names.slice().sort(), NAMES.concat(KNOWN_EXTRAS.map(e => e[1])).sort()) && !(await state()).catalog.error, names);
-    check('Denial keeps saved Home', same((await state()).dock, PRIMARY));
-  });
-  await run('Inputs are listed apart from apps', async () => {
-    await page({ catalog: CATALOG.concat([{ id: 'com.webos.app.hdmi1', name: 'HDMI 1', show: true }, { id: 'com.webos.app.livetv', name: 'Live TV', show: true }]) });
-    await library();
-    const appNames = await current.locator('[data-action^="apps.open."] .label').allTextContents();
-    check('All apps leaves out the tuner and inputs', appNames.length === 11 && !appNames.includes('HDMI 1') && !appNames.includes('Live TV'), appNames);
+
+  await run('Home dock: focus, launch and shortcuts', async () => {
+    await page({ launchMs: 4000 });
+    let s = await state(), w = await where();
+    check('Home opens on the last app', s.view === 'home' && s.selected === 'netflix' && w.focusAction === 'home.app.netflix' && w.focusCount === 1 && w.zone === 'apps', w);
+    check('Left stops at the first app', (await nav('left')).selected === 'netflix');
+    check('Right moves along the dock', (await nav('right', 'right')).selected === 'primevideo');
+    check('Right stops at the last app', (await nav('right', 'right', 'right')).selected === 'disneyplus');
+    await nav('up'); w = await where();
+    check('Up reaches the controls', w.zone === 'util' && w.focusAction === 'util.inputs' && w.focusCount === 1, w);
+    check('The controls step right and stop', (await nav('right')).focusAction === 'util.apps' && (await nav('right', 'right')).focusAction === 'util.settings');
+    check('Left steps back and stops', (await nav('left', 'left', 'left')).focusAction === 'util.inputs');
+    check('Down returns to the same app', (await nav('down')).focusAction === 'home.app.disneyplus');
     await nav('up');
-    check('Up from the first row reaches the current page tab', (await state()).focusAction === 'apps.all', (await state()).focusAction);
-    check('Tabs show the open page', same(await current.locator('.s-head .btn').evaluateAll(b => b.map(e => e.getAttribute('data-action') + (e.classList.contains('is-current') ? '*' : ''))), ['apps.all*', 'apps.inputs', 'apps.editor']));
-    await nav('right', 'ok');
-    const inputNames = await current.locator('[data-action^="apps.open."] .label').allTextContents();
-    check('Inputs tab lists only the tuner and inputs', same(inputNames, ['HDMI 1', 'Live TV']) && (await current.locator('.s-title').innerText()) === 'Inputs' && (await state()).focusAction === 'apps.inputs', inputNames);
-    await nav('left', 'ok');
-    check('All apps tab returns in place', (await current.locator('.s-title').innerText()) === 'All apps' && (await call('where')).view === 'apps');
-    await nav('right', 'ok', 'down', 'ok'); await current.waitForFunction(() => __tv.calls.length > 0);
-    check('An input opens through its webOS ID', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.webos.app.hdmi1');
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
+    check('Back returns from the controls too', (await nav('back')).focusAction === 'home.app.disneyplus');
+    check('Back on the apps stays on Home', (await nav('back')).view === 'home');
+    s = await nav('left', 'ok');
+    check('OK shows the launch screen', s.launching === 'Opening Prime Video' && await text('#launch.is-on .launch-text') === 'Opening Prime Video', s.launching);
+    s = await nav('right', 'up', 'ok', '1');
+    check('Keys wait while an app opens', s.selected === 'primevideo' && s.launching === 'Opening Prime Video' && s.view === 'home');
+    await answered(1);
+    check('The TV is asked for the app once', same(await launches(), ['amazon']));
+    check('The last app is saved once the TV accepts it', (await stored()).lastApp === 'primevideo' && (await state()).lastApp === 'primevideo');
+    s = await nav('back');
+    check('Back dismisses the launch screen', !s.launching && s.view === 'home' && !(await current.evaluate(() => document.getElementById('launch').classList.contains('is-on'))));
+    s = await nav('1'); await answered(2);
+    check('A number key opens that Home app', s.selected === 'netflix' && s.launching === 'Opening Netflix' && (await launches())[1] === 'netflix', s.launching);
     await nav('back');
-    check('Back returns from Inputs to All apps', (await current.locator('.s-title').innerText()) === 'All apps' && (await call('where')).focusCount === 1);
+    check('A number past the last app does nothing', !(await nav('9')).launching && (await launches()).length === 2);
+    s = await nav('green'); await answered(3);
+    check('Green switches to Live TV', s.launching === 'Switching to Live TV' && (await launches())[2] === LIVETV, s.launching);
     await nav('back');
-    check('Back from All apps returns Home', (await call('where')).view === 'home');
-    await editor();
-    const other = await current.evaluate(() => [...document.querySelectorAll('[data-action^="editor.add."]')].map(e => e.getAttribute('data-action').slice(11)));
-    check('Apps on Home lists inputs after apps', same(other.slice(-2), ['com.webos.app.hdmi1', 'com.webos.app.livetv']), other);
+    check('Red opens All apps', (await nav('red')).view === 'apps');
+    check('Shortcuts act only on Home', (await nav('blue', '0', '2', 'green')).view === 'apps' && (await launches()).length === 3);
+    await nav('back');
+    s = await nav('blue');
+    check('Blue opens Settings', s.view === 'settings' && s.settings.zone === 'rail' && s.settings.category === 'wall', s.settings);
+    await nav('back');
+    s = await nav('yellow');
+    check('Yellow opens Home apps', s.view === 'settings' && s.settings.category === 'home' && s.settings.zone === 'detail', s.settings);
+    await nav('back', 'back');
+    check('0 starts Picture mode', (await nav('0')).picture);
   });
-  await run('Native icon and failed-image fallback', async () => {
-    await page({ catalog: CATALOG.map(a => a.id === EXTRA ? { ...a, iconPath: '/home/assets/icons/netflix.svg' } : a) });
-    await library();
-    await current.waitForFunction(id => { const row = document.querySelector('[data-action="apps.open.' + id + '"]'); const img = row && row.querySelector('img'); return img && img.complete && img.naturalWidth > 0; }, EXTRA);
-    check('Unbranded installed app uses its native icon', await current.evaluate(id => { const img = document.querySelector('[data-action="apps.open.' + id + '"] img'); return img && getComputedStyle(img).display !== 'none' && img.parentNode.classList.contains('has-native-icon'); }, EXTRA));
+
+  await run('Home dock: the launch screen clears by itself', async () => {
+    await page();
+    const s = await nav('ok'); await answered(1);
+    check('Launch is shown', s.launching === 'Opening Netflix');
+    await current.waitForFunction(() => !ShoreQA.state().launching);
+    check('It clears after its time', !(await current.evaluate(() => document.getElementById('launch').classList.contains('is-on'))) && (await where()).focusCount === 1);
+  });
+
+  await run('Home list: focus and controls', async () => {
+    await page({ seed: baseline({ look: { layout: 'list' } }) });
+    const w = await where();
+    check('List layout renders', (await classes()).includes('l-list') && w.focusAction === 'home.app.netflix' && w.focusCount === 1, w);
+    check('Down and Up move through the list', (await nav('down', 'down')).selected === 'primevideo' && (await nav('up')).selected === 'youtube');
+    check('Up stops at the first app and Down at the last', (await nav('up', 'up')).selected === 'netflix' && (await nav('down', 'down', 'down', 'down', 'down')).selected === 'disneyplus');
+    check('Left does nothing in the list', (await nav('left')).focusAction === 'home.app.disneyplus');
+    check('Right reaches the controls', (await nav('right')).focusAction === 'util.inputs');
+    check('Left from the first control returns to the apps', (await nav('right', 'left', 'left')).focusAction === 'home.app.disneyplus');
+    await nav('right');
+    check('Down stays on the controls', (await nav('down')).focusAction === 'util.inputs');
+    check('Up returns from the controls', (await nav('up')).focusAction === 'home.app.disneyplus');
+    await nav('right', 'ok'); await loaded();
+    let s = await nav('down', 'down');
+    check('Inputs opens in the list layout', s.view === 'inputs' && s.inputs.index === 2 && (await where()).focusCount === 1, s.inputs);
+    check('Up stops at the first input', (await nav('up', 'up', 'up')).view === 'inputs');
+    check('Down past the last input closes it', (await nav('down', 'down', 'down')).view === 'home');
+    s = await nav('back', 'hold');
+    check('The menu opens beside the name', s.view === 'menu' && s.menu.target === 'disneyplus' && s.menu.x >= 40 && s.menu.y >= 40 && s.menu.x <= 1460, s.menu);
+    s = await nav('ok'); await answered(1);
+    check('Open launches the app', s.launching === 'Opening Disney+' && same(await launches(), ['com.disney.disneyplus-prod']), s.launching);
+  });
+
+  await run('Inputs popover', async () => {
+    await page({ launchMs: 4000 });
+    await tv({ holdCatalog: true });
+    let s = await nav('up', 'ok');
+    check('Inputs opens with Live TV before the TV answers', s.view === 'inputs' && s.base === 'home' && same(s.inputs.items, ['@livetv']) && s.catalog.loading && s.focusAction === 'inputs.open.@livetv', s.inputs);
+    check('It says the inputs are loading', await text('#overlays .irow.is-note') === 'Finding inputs…' && (await classes()).includes('ov-inputs'));
+    await releaseCatalog(); await loaded(); s = await state();
+    check('The TV’s inputs replace the placeholder', same(s.inputs.items, [LIVETV, HDMI1, HDMI2]) && s.inputs.index === 0 && (await where()).focusCount === 1 && !(await shows('#overlays .irow.is-note')), s.inputs);
+    check('Down moves through the inputs and stops', (await nav('down')).inputs.index === 1 && (await nav('down', 'down')).inputs.index === 2 && (await state()).view === 'inputs');
+    s = await nav('up', 'hold');
+    check('Hold OK opens the input’s menu', s.view === 'menu' && s.menu.target === HDMI1 && s.menu.context === 'inputs' && same(s.menu.items, ['open', 'add', 'rename']), s.menu);
+    s = await nav('down', 'down', 'ok');
+    check('Rename lists preset names', s.view === 'rename' && s.rename.input === HDMI1 && s.rename.choice === '' && (await actions()).filter(a => a.startsWith('rename.choose.')).length === 12 && (await where()).focusCount === 1, s.rename);
+    check('The name grid moves in three columns', (await nav('down')).rename.choice === 'Nintendo Switch' && (await nav('right')).rename.choice === 'Apple TV' && (await nav('up')).rename.choice === 'PlayStation');
+    s = await nav('ok');
+    check('OK renames the input and returns to Inputs', s.view === 'inputs' && s.inputNames[HDMI1] === 'PlayStation' && s.toast.text === 'HDMI 1 is now PlayStation' && (await stored()).inputNames[HDMI1] === 'PlayStation', s.toast);
+    check('The new name shows in the list', (await text('[data-action="inputs.open.' + HDMI1 + '"]')).includes('PlayStation'), await text('[data-action="inputs.open.' + HDMI1 + '"]'));
+    s = await nav('hold', 'down', 'ok');
+    check('Add to Home adds the input under its new name', s.view === 'inputs' && s.home[4] === HDMI1 && s.toast.text === 'Added PlayStation to Home' && (await stored()).appRecords.some(r => r.id === HDMI1 && r.brand === 'input-hdmi'), s.toast);
+    s = await nav('hold');
+    check('The menu then offers to remove it', same(s.menu.items, ['open', 'remove', 'rename']), s.menu);
+    s = await nav('down', 'down', 'ok', 'left', 'ok');
+    check('The first choice restores the TV name', !s.inputNames[HDMI1] && s.toast.text === 'HDMI 1 has its TV name again' && !(await stored()).inputNames[HDMI1], s.toast);
+    s = await nav('ok'); await answered(1);
+    check('OK switches to the input', s.launching === 'Switching to HDMI 1' && s.view === 'home' && same(await launches(), [HDMI1]), s.launching);
+    await nav('back');
+    check('Up from the first input closes the popover', (await nav('ok')).view === 'inputs' && (await nav('up')).view === 'home');
+    check('Back closes it too', (await nav('ok', 'down', 'back')).view === 'home' && (await state()).focusAction === 'util.inputs');
     await closePage();
-    // The adapter keeps the catalogue for the session, so a changed icon needs a fresh page.
-    await page({ catalog: CATALOG.map(a => a.id === EXTRA ? { ...a, iconPath: '/home/assets/icons/missing-native-icon.png' } : a) });
-    current.__expectedFailures.push('/missing-native-icon.png');
-    await library();
-    await current.waitForFunction(id => { const img = document.querySelector('[data-action="apps.open.' + id + '"] img'); return img && img.src.includes('/missing-native-icon.png') && img.complete; }, EXTRA);
-    const fallback = await current.evaluate(id => {
-      const row = document.querySelector('[data-action="apps.open.' + id + '"]'), mark = row.querySelector('.native-icon'), img = mark && mark.querySelector('img');
-      return { html: row.innerHTML, src: img && img.src, imageDisplay: img && getComputedStyle(img).display, initialsVisibility: mark && getComputedStyle(mark.firstChild).visibility, complete: img && img.complete, width: img && img.naturalWidth, text: row.textContent };
-    }, EXTRA);
-    check('Failed native icon leaves readable initials and app name', fallback.imageDisplay === 'none' && fallback.initialsVisibility === 'visible' && fallback.text.includes('Family'), fallback);
+
+    await page({ catalogFailure: true, launchMs: 4000 });
+    await nav('up', 'ok'); await loaded(); s = await state();
+    check('A failed read still offers Live TV, and Try again', same(s.inputs.items, ['@livetv', '@retry']) && (await actions()).includes('inputs.retry'), s.inputs);
+    check('The placeholder has no menu', (await nav('hold')).view === 'inputs');
+    s = await nav('ok'); await answered(1);
+    check('Live TV works before the TV lists its inputs', s.launching === 'Switching to Live TV' && same(await launches(), [LIVETV]), s.launching);
+    await nav('back'); await nav('ok'); await loaded();
+    await tv({ catalogFailure: false });
+    await nav('down', 'ok'); await loaded(); s = await state();
+    check('Try again asks the TV afresh', same(s.inputs.items, [LIVETV, HDMI1, HDMI2]) && same(await lastOptions(), { fresh: true }) && (await where()).focusCount === 1, s.inputs);
   });
-  await run('Catalogue response after closing and reopening', async () => {
-    await page();
-    await current.evaluate(() => { __tv.holdCatalog = true; });
-    await act('util.apps'); await nav('back'); await act('util.apps');
-    const count = await current.evaluate(() => __tv.pending.length);
-    check('Concurrent catalogue entry is coalesced', count === 1, count);
-    await current.evaluate(() => { __tv.holdCatalog = false; __tv.pending.shift().ok(__tv.catalog); });
-    await current.waitForFunction(() => !ShoreQA.state().catalog.loading);
-    check('Delayed catalogue safely fills reopened view', (await call('where')).view === 'apps' && (await state()).catalog.ids.includes(EXTRA) && (await call('where')).focusCount === 1);
-  });
-  await run('Immediate edits, undo, move cancellation and limits', async () => {
-    await page(); await editor();
-    const start = (await state()).dock;
-    await remove('netflix');
-    check('Remove persists membership and keeps installation', !(await stored()).dock.includes('netflix') && (await current.evaluate(() => __tv.catalog.some(a => a.id === 'netflix'))));
-    check('Focus follows removal into addable apps', (await state()).focusAction === 'editor.add.netflix', (await state()).focusAction);
-    await nav('ok'); check('Second OK restores same position', same((await stored()).dock, start));
-    await remove('netflix'); await act('editor.undo'); check('Undo persists previous membership', same((await stored()).dock, start));
-    await act('editor.move.netflix'); await nav('down'); check('Unfinished move does not write', same((await stored()).dock, start));
-    await nav('back'); check('Back cancels unfinished move', same((await state()).dock, start));
-    await act('editor.move.netflix'); await nav('down', 'ok');
-    const moved = start.slice(), at = moved.indexOf('netflix'); [moved[at], moved[at + 1]] = [moved[at + 1], moved[at]];
-    check('Placed move persists immediately', same((await stored()).dock, moved));
-    for (const [id] of KNOWN_EXTRAS.slice(0, 8 - PRIMARY.length)) await act('editor.add.' + id);
-    await act('editor.add.' + EXTRA2); check('Ninth app can be added', (await state()).dock.length === 9 && (await state()).dock.includes(EXTRA2));
-    await act('editor.add.' + EXTRA); check('Nine-app cap prevents addition', (await state()).dock.length === 9 && !(await state()).dock.includes(EXTRA));
-    await remove(EXTRA2); await act('editor.add.' + EXTRA);
-    check('Native app can be pinned with stable ID', (await stored()).dock.includes(EXTRA) && (await state()).dock.length === 9);
-    check('Native pin retains readable metadata for failed discovery', (await stored()).appRecords.some(a => a.id === EXTRA && a.name === UNSAFE_NAME));
-    await current.reload(); await ready(); check('Native pin survives reload', (await state()).dock.includes(EXTRA));
-    await editor(); const ids = (await state()).dock;
-    for (const id of ids.slice(1)) await remove(id);
-    await remove(ids[0]); check('Last Home app cannot be removed', same((await state()).dock, [ids[0]]) && same((await stored()).dock, [ids[0]]));
-    check('Editor has no Save action', !(await current.locator('#stage').innerText()).match(/\bSave\b/));
-  });
-  await run('Actual storage failures are atomic', async () => {
-    await page(); await editor(); const before = await stored();
-    await current.evaluate(() => { window.__failWrites = true; }); await remove('netflix');
-    check('Failed removal changes neither committed state nor storage', same((await state()).dock, before.dock) && same(await stored(), before));
-    check('Failed write gives visible feedback', /not saved|couldn.t save|tries again/i.test(await current.locator('#stage').innerText()));
-    await current.evaluate(() => { window.__failWrites = false; }); await nav('ok');
-    check('Retry commits through same action', !(await stored()).dock.includes('netflix'));
-    await scene('home'); const old = await state(), oldStored = await stored();
-    await current.evaluate(() => { window.__failWrites = true; }); await call('look', { bg: old.look.bg === 'light' ? 'dark' : 'light' });
-    await current.waitForFunction(() => !ShoreQA.state().pending);
-    check('Failed appearance write keeps display and preferences', (await state()).look.bg === old.look.bg && same(await stored(), oldStored));
-  });
-  await run('Appearance axes, fonts, scaling and matching materials', async () => {
-    await page();
-    for (const bg of ['dark', 'light', 'photo']) for (const layout of ['list', 'dock']) for (const focus of ['type', 'glass']) {
-      await look({ bg, layout, focus }); const s = await state();
-      check('Independent axes ' + [bg, layout, focus].join('/'), s.look.bg === bg && s.look.layout === layout && s.look.focus === focus && s.shown.bg === bg, s.look);
-    }
-    for (const axis of ['apps', 'controls']) for (const value of ['icons', 'both', 'text']) { await look({ [axis]: value }); check(axis + ' ' + value + ' persists', (await state()).look[axis] === value); }
-    await look({ bg: 'photo', layout: 'dock', focus: 'glass', apps: 'both', controls: 'icons' });
-    for (const material of ['soft', 'frost', 'tint']) { await look({ material }); check(material + ' matches displayed bundle', (await state()).shown.material === material && (await state()).look.material === material); }
-    const fonts = (await state()).fonts.available; check('Font catalogue includes default', fonts.includes('manrope'));
-    for (const font of fonts) {
-      await look({ font }); check('Font ' + font + ' settles', (await state()).look.font === font && (await state()).shown.font === font);
-      if (font === 'newsreader') {
-        for (const layout of ['list', 'dock']) for (const controls of ['icons', 'both', 'text']) {
-          await look({ layout, controls });
-          const wrong = await current.evaluate(() => [...document.querySelectorAll('.home .clock, .home .u, .home .u-label, .home .ph-name, .home .tile .label, .home .app-focus-name, .home .util-focus-label, .home .wall-keep')].filter(e => !/Newsreader/.test(getComputedStyle(e).fontFamily)).map(e => ({ cls: e.className, font: getComputedStyle(e).fontFamily })));
-          check('Newsreader covers Home text ' + layout + '/' + controls, wrong.length === 0, wrong);
-        }
-      }
-    }
-    await look({ font: 'manrope' });
-    for (const wall of walls) { await look({ wall: wall.id }); check('Wallpaper ' + wall.id + ' has matching bundle', (await state()).shown.wall === wall.id && (await state()).wallpaper === wall.id); }
-    for (const layout of ['list', 'dock']) for (const width of [1920, 1280]) {
-      await current.setViewportSize({ width, height: width * 9 / 16 }); await look({ layout });
-      await current.waitForFunction(w => Math.abs(document.getElementById('stage').getBoundingClientRect().width - w) < 1, width);
-      const g = await current.evaluate(() => { const b = document.getElementById('stage').getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, focus: ShoreQA.where().focusCount }; });
-      check(layout + ' fits ' + width + ' with one focus', Math.abs(g.x) < 1 && Math.abs(g.y) < 1 && Math.abs(g.width - width) < 1 && Math.abs(g.height - width * 9 / 16) < 1 && g.focus === 1, g);
-      await current.screenshot({ path: out + 'production-' + layout + '-' + width + '.jpg', quality: 90 });
-    }
-    check('No live blur/backdrop filters', (await noLiveFilters()).length === 0, await noLiveFilters());
-    check('No prototype lab controls in production', await current.evaluate(() => !document.querySelector('[data-lab], #lab, #side') && !document.querySelector('script[src*="prototype"]')));
-    const before = (await state()).look; await current.reload(); await ready(); check('Appearance survives reload', same((await state()).look, before));
-  });
-  await run('Settings overview and visible choices', async () => {
-    await page(); await scene('settings');
-    const expected = ['settings.group.background', 'settings.group.layout', 'settings.group.typography', 'settings.group.focus', 'settings.group.clock', 'settings.group.picture', 'settings.editor', 'settings.group.tv'];
-    check('Overview has all eight settings groups', same((await call('actions')).filter(a => a.startsWith('settings.')), expected), await call('actions'));
-    await nav('right'); check('Right moves to the second column at the same row', (await state()).focusAction === 'settings.group.clock');
-    await nav('down'); check('Down moves within the second column', (await state()).focusAction === 'settings.group.picture');
-    await nav('left'); check('Left returns to the first column at the same row', (await state()).focusAction === 'settings.group.layout');
-    await nav('down', 'down', 'down'); check('Down stops at the end of a column', (await state()).focusAction === 'settings.group.focus');
-    await nav('right', 'down', 'down'); check('The second column ends at LG TV', (await state()).focusAction === 'settings.group.tv' && (await call('where')).focusCount === 1);
-    const specs = {
-      background: { bg: ['dark', 'light', 'photo'] },
-      layout: { layout: ['list', 'dock'], apps: ['icons', 'both', 'text'], controls: ['icons', 'both', 'text'] },
-      typography: { font: (await state()).fonts.available },
-      focus: { focus: ['type', 'glass'], material: ['soft', 'frost', 'tint'] }
-    };
-    for (const [name, axes] of Object.entries(specs)) {
-      await group(name);
-      const options = await radios(), committed = (await state()).committed;
-      for (const [axis, values] of Object.entries(axes)) {
-        const rows = options.filter(r => r.action?.startsWith('choice.' + axis + '.'));
-        check(name + ' shows every ' + axis + ' choice together', same(rows.map(r => r.action).sort(), values.map(v => 'choice.' + axis + '.' + v).sort()), rows);
-        check(axis + ' checked state identifies only the applied choice', same(rows.filter(r => r.checked === 'true').map(r => r.action), ['choice.' + axis + '.' + committed[axis]]), rows);
-      }
-      check(name + ' detail has no persistent category rail', !(await call('actions')).some(a => a.startsWith('settings.group.')));
-      await nav('back');
-      check(name + ' Back restores overview category focus', (await state()).view === 'settings' && (await state()).focusAction === 'settings.group.' + name, await call('where'));
-    }
-    await group('background');
-    const backgroundActions = await call('actions');
-    check('Photo tools are reachable from Background', backgroundActions.includes('background.wallpaper') && backgroundActions.includes('background.rotation'), backgroundActions);
-    await act('background.rotation');
-    const rotationRows = await radios();
-    check('All five rotation modes are visible together', same(rotationRows.map(r => r.action).sort(), ['fixed', 'open', '5', '15', '60'].map(v => 'rotation.' + v).sort()), rotationRows);
+
+  await run('App menu on Home', async () => {
+    await page({ launchMs: 4000 });
+    let s = await nav('right', 'hold');
+    check('Hold OK opens the menu above the app', s.view === 'menu' && s.menu.target === 'youtube' && s.menu.context === 'home' && same(s.menu.items, ['open', 'move', 'remove']) && s.menu.x >= 40 && s.menu.x <= 1460 && s.menu.y >= 40, s.menu);
+    check('The menu has one focus and stops at its ends', (await where()).focusCount === 1 && (await nav('up')).menu.index === 0 && (await nav('down', 'down', 'down')).menu.index === 2);
+    s = await nav('back');
+    check('Back closes the menu', s.view === 'home' && s.selected === 'youtube' && s.focusAction === 'home.app.youtube');
+    s = await nav('hold', 'ok'); await answered(1);
+    check('Open launches the app', s.launching === 'Opening YouTube' && same(await launches(), ['youtube.leanback.v4']), s.launching);
     await nav('back');
-    check('Rotation Back restores its Background row', (await state()).settingsGroup === 'background' && (await state()).focusAction === 'background.rotation', await call('where'));
-    await group('tv');
-    const tvActions = await call('actions');
-    check('LG TV group shows both native actions', tvActions.includes('tv.home') && tvActions.includes('tv.settings'));
-  });
-  await run('Settings focus never changes the applied Home', async () => {
-    await page();
-    for (const name of ['background', 'layout', 'typography', 'focus', 'clock', 'picture', 'tv']) {
-      await group(name); const before = await settingsSnapshot();
-      const visited = new Set();
-      for (const direction of ['right', 'right', 'down', 'left', 'left', 'down', 'right', 'right', 'down', 'left', 'up', 'up', 'up', 'right']) {
-        await nav(direction); visited.add((await state()).focusAction);
-        const after = await settingsSnapshot();
-        if (!same(after, before)) throw Error(name + ' navigation changed committed state, Home preview or storage: ' + JSON.stringify({ before, after }));
-        if ((await call('where')).focusCount !== 1) throw Error(name + ' navigation did not keep one focus');
-      }
-      check(name + ' arrows browse choices without preview or storage writes', visited.size > 1, [...visited]);
-      const firstRadio = (await radios())[0];
-      if (firstRadio) {
-        await current.locator('[data-action="' + firstRadio.action + '"]').hover();
-        check(name + ' pointer hover does not apply a choice', same(await settingsSnapshot(), before));
-      }
-      await nav('back');
-      check(name + ' Back cancels the unconfirmed choice', same(await settingsSnapshot(), before) && (await state()).focusAction === 'settings.group.' + name);
-    }
-    check('Browsing LG TV does not launch a native app', (await current.evaluate(() => __tv.calls.length)) === 0);
-    await group('background'); await act('background.rotation'); const before = await settingsSnapshot();
-    await nav('down', 'down', 'up', 'right', 'left');
-    check('Rotation arrows do not save a mode', same(await settingsSnapshot(), before));
-    await nav('back'); check('Unconfirmed Rotation choice is cancelled', same(await settingsSnapshot(), before) && (await state()).settingsGroup === 'background');
-  });
-  await run('Settings on-screen Back preserves choice focus', async () => {
-    await page(); await group('layout'); const before = await settingsSnapshot();
-    const candidate = await unselectedChoice();
-    await act('settings.back');
-    check('On-screen Back returns to the matching overview category', (await state()).view === 'settings' && (await state()).focusAction === 'settings.group.layout');
-    check('On-screen Back keeps unconfirmed choice unapplied', same(await settingsSnapshot(), before));
-    await act('settings.group.layout');
-    check('Reopening restores the last real choice after on-screen Back', (await state()).focusAction === candidate.action, { expected: candidate.action, actual: (await state()).focusAction });
-    await nav('back'); await act('settings.group.layout');
-    check('Physical Back also preserves the last real choice', (await state()).focusAction === candidate.action);
-  });
-  await run('Settings OK applies explicit choices atomically', async () => {
-    await page();
-    const specs = [
-      ['background', 'bg', ['dark', 'light', 'photo']],
-      ['layout', 'layout', ['list', 'dock']],
-      ['layout', 'apps', ['icons', 'text', 'both']],
-      ['layout', 'controls', ['text', 'both', 'icons']],
-      ['typography', 'font', (await state()).fonts.available],
-      ['focus', 'focus', ['type', 'glass']],
-      ['focus', 'material', ['frost', 'tint', 'soft']]
-    ];
-    for (const [name, axis, values] of specs) {
-      await group(name);
-      const selected = await settingsSnapshot(); await choice(axis, selected.committed[axis]); await ready();
-      check(axis + ' OK on applied choice does not write again', same(await settingsSnapshot(), selected));
-      for (const value of values) {
-        const before = await settingsSnapshot(); await choice(axis, value); await ready();
-        const after = await settingsSnapshot(), rows = await radios();
-        const expectedWrites = before.writes + (before.committed[axis] === value ? 0 : 1);
-        const untouched = { ...after.committed, [axis]: before.committed[axis] };
-        const prefix = { bg: 'bg', layout: 'l', apps: 'a', controls: 'u', focus: 'f', material: 'm', font: 'font' }[axis];
-        const shown = !Object.hasOwn(after.shown, axis) || after.shown[axis] === value;
-        check(axis + ' OK applies ' + value + ' once', after.committed[axis] === value && shown && after.rendered.includes(prefix + '-' + value) && same(untouched, before.committed) && expectedWrites === after.writes && after.storageAttempts - before.storageAttempts === expectedWrites - before.writes && rows.some(r => r.action === 'choice.' + axis + '.' + value && r.checked === 'true'), { before, after, rows });
-      }
-      const applied = await settingsSnapshot(); await nav('back');
-      check(axis + ' applied choice survives Back', same(await settingsSnapshot(), applied) && (await state()).focusAction === 'settings.group.' + name);
-    }
-    await group('background'); await act('background.rotation');
-    const selected = await settingsSnapshot(); await act('rotation.' + selected.committed.mode);
-    check('Rotation OK on applied mode does not write again', same(await settingsSnapshot(), selected));
-    for (const value of ['open', '5', '15', '60', 'fixed']) {
-      const before = await settingsSnapshot(); await act('rotation.' + value);
-      check('Rotation OK applies ' + value + ' once', (await state()).mode === value && (await stored()).mode === value && (await state()).writes === before.writes + 1 && (await radios()).some(r => r.action === 'rotation.' + value && r.checked === 'true'));
-    }
-    await group('layout'); const before = await settingsSnapshot(), candidate = await unselectedChoice();
-    const [, axis, value] = candidate.action.split('.');
-    await current.keyboard.down('Enter'); await current.keyboard.down('Enter'); await ready();
-    check('Held physical OK applies the focused choice once', (await state()).committed[axis] === value && (await state()).writes === before.writes + 1);
-    await current.keyboard.up('Enter');
-    await current.keyboard.down('Escape'); await current.keyboard.down('Escape');
-    check('Held physical Back closes one settings layer', (await state()).view === 'settings' && (await state()).focusAction === 'settings.group.layout');
-    await current.keyboard.up('Escape');
-  });
-  await run('Settings inactive Material retains its choice', async () => {
-    await page(); await look({ material: 'tint' });
-    for (const patch of [{ bg: 'dark' }, { bg: 'light' }, { bg: 'photo', layout: 'list', focus: 'type' }]) {
-      await look(patch); await group('focus'); const before = await settingsSnapshot();
-      const materials = (await radios()).filter(r => r.action.startsWith('choice.material.'));
-      check('Material stays visible but inactive for ' + JSON.stringify(patch), materials.length === 3 && materials.every(r => r.disabled) && materials.some(r => r.action === 'choice.material.tint' && r.checked === 'true'), materials);
-      const focusBefore = (await state()).focusAction;
-      await current.locator('[data-action="choice.material.frost"]').click({ force: true });
-      check('Inactive Material ignores pointer focus and application', same(await settingsSnapshot(), before) && (await state()).focusAction === focusBefore);
-      await walkEnabledChoices();
-      check('Remote navigation skips inactive Material', same(await settingsSnapshot(), before));
-      const reason = await current.locator('.setting-reason:visible').allTextContents();
-      check('Inactive Material has a visible explanation', reason.some(text => /material/i.test(text) && text.length > 20), reason);
-    }
-    await look({ bg: 'photo', layout: 'dock', focus: 'glass' }); await group('focus');
-    const materials = (await radios()).filter(r => r.action.startsWith('choice.material.'));
-    check('Applicable Material restores the remembered selection', materials.every(r => !r.disabled) && materials.some(r => r.action === 'choice.material.tint' && r.checked === 'true'));
-  });
-  await run('Settings inactive photo tools retain wallpaper preferences', async () => {
-    await page();
-    for (const bg of ['dark', 'light']) {
-      await look({ bg }); await group('background'); const before = await settingsSnapshot();
-      for (const action of ['background.wallpaper', 'background.rotation']) {
-        check(bg + ' marks ' + action + ' inactive', await current.locator('[data-action="' + action + '"]').getAttribute('aria-disabled') === 'true');
-        const focusBefore = (await state()).focusAction;
-        await current.locator('[data-action="' + action + '"]').click({ force: true });
-        check('Inactive ' + action + ' ignores pointer focus and keeps preferences', same(await settingsSnapshot(), before) && (await state()).settingsGroup === 'background' && (await state()).focusAction === focusBefore);
-      }
-      await walkEnabledChoices();
-      check(bg + ' remote navigation skips inactive photo tools', same(await settingsSnapshot(), before));
-      const reason = await current.locator('.setting-reason:visible').allTextContents();
-      check(bg + ' explains how to enable photo tools', reason.some(text => /photo/i.test(text) && /wallpaper|rotation/i.test(text)), reason);
-    }
-  });
-  await run('Settings normalises remembered inactive focus', async () => {
-    await page(); await group('focus'); await choice('material', 'tint'); await ready();
-    await nav('back'); await act('settings.group.background'); await choice('bg', 'dark'); await ready();
-    await nav('back'); await act('settings.group.focus');
-    const focus = await focusedChoice();
-    check('Inactive remembered Material returns to an enabled focus choice', focus && !focus.disabled && focus.action.startsWith('choice.focus.'), focus);
-    check('Changing Background preserves remembered Material', (await state()).look.material === 'tint');
-    await look({ bg: 'photo' }); await group('background'); await act('background.rotation'); await act('rotation.fixed');
-    await look({ bg: 'dark' }); const before = await settingsSnapshot();
-    check('All-inactive Rotation restores its enabled Back action', (await state()).focusAction === 'settings.back');
-    const visited = await walkEnabledChoices();
-    check('All-inactive Rotation traps focus on its enabled Back action', visited.every(a => a === 'settings.back') && same(await settingsSnapshot(), before), visited);
-    await current.locator('[data-action="rotation.5"]').click({ force: true });
-    check('Inactive Rotation ignores pointer clicks', (await state()).focusAction === 'settings.back' && same(await settingsSnapshot(), before));
-    await nav('back');
-    const returned = await focusedChoice();
-    check('Rotation Back skips its now-inactive Background row', (await state()).settingsGroup === 'background' && returned && !returned.disabled && returned.action.startsWith('choice.bg.'), returned);
-  });
-  await run('Settings Back cancels pending assets and late callbacks', async () => {
-    await page(); await group('focus'); const before = await settingsSnapshot();
-    const held = [], pattern = '**/*-field-frost.jpg';
-    let releaseImages;
-    const blocked = new Promise(resolve => { releaseImages = resolve; });
-    await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
-    try {
-      await choice('material', 'frost'); await current.waitForFunction(() => !!ShoreQA.state().pending);
-      check('Pending choice keeps the committed Home and storage', same(await settingsSnapshot(), before));
-      await nav('back'); await ready();
-      check('Back cancels pending choice and restores category focus', same(await settingsSnapshot(), before) && (await state()).view === 'settings' && (await state()).focusAction === 'settings.group.focus');
-      releaseImages();
-      await current.waitForLoadState('networkidle');
-      check('Late image completion cannot commit a cancelled choice', held.length > 0 && same(await settingsSnapshot(), before) && !(await state()).pending);
-    } finally { releaseImages(); await current.unroute(pattern); }
-  });
-  await run('Settings Back cancels a delayed font choice', async () => {
-    await page(); await group('typography'); const before = await settingsSnapshot();
-    const held = [], pattern = '**/fonts/newsreader/*';
-    let releaseFont;
-    const blocked = new Promise(resolve => { releaseFont = resolve; });
-    await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
-    try {
-      await choice('font', 'newsreader'); await current.waitForFunction(() => !!ShoreQA.state().pending);
-      check('Loading a font keeps applied typography and its checked choice', same(await settingsSnapshot(), before) && (await radios()).some(r => r.action === 'choice.font.manrope' && r.checked === 'true'));
-      await nav('back'); await ready();
-      check('Back cancels the font choice and restores Typography focus', same(await settingsSnapshot(), before) && (await state()).focusAction === 'settings.group.typography');
-      releaseFont(); await current.waitForLoadState('networkidle');
-      check('Late font completion cannot apply the cancelled choice', held.length > 0 && same(await settingsSnapshot(), before) && !(await state()).pending);
-      await group('typography'); await choice('font', 'newsreader'); await ready();
-      check('Cancelled font remains available for a fresh explicit apply', (await state()).look.font === 'newsreader' && (await state()).shown.font === 'newsreader' && (await state()).writes === before.writes + 1);
-    } finally { releaseFont(); await current.unroute(pattern); }
-  });
-  await run('Settings choice failure and explicit retry', async () => {
-    await page(); await group('focus'); const original = await settingsSnapshot();
-    current.__expectedFailures.push('-field-frost.jpg');
-    await current.route('**/*-field-frost.jpg', route => route.abort('failed'));
-    await choice('material', 'frost'); await current.waitForFunction(() => !ShoreQA.state().pending);
-    check('Failed image keeps the applied radio and Home', same(await settingsSnapshot(), original) && (await radios()).some(r => r.action === 'choice.material.soft' && r.checked === 'true'));
-    check('Failed explicit choice exposes Retry', (await call('actions')).includes('settings.retry'));
-    await current.unroute('**/*-field-frost.jpg'); await act('settings.retry'); await ready();
-    check('Retry applies the same failed choice', (await state()).look.material === 'frost' && (await state()).shown.material === 'frost' && (await state()).writes === original.writes + 1);
-    await group('background'); const before = await settingsSnapshot();
-    await current.evaluate(() => { __failWrites = true; }); await choice('bg', 'light');
-    await current.waitForFunction(() => !ShoreQA.state().pending);
-    const failed = await settingsSnapshot();
-    check('Failed choice write keeps the committed radio and preview', same(failed.committed, before.committed) && same(failed.shown, before.shown) && failed.stored === before.stored && failed.writes === before.writes && (await radios()).some(r => r.action === 'choice.bg.photo' && r.checked === 'true'));
-    await current.evaluate(() => { __failWrites = false; }); await act('settings.retry'); await ready();
-    check('Storage Retry applies once through the explicit choice', (await state()).look.bg === 'light' && (await state()).shown.bg === 'light' && (await state()).writes === before.writes + 1);
-  });
-  await run('Settings choices fit both target viewports', async () => {
-    await page();
-    for (const width of [1920, 1280]) {
-      await current.setViewportSize({ width, height: width * 9 / 16 });
-      await current.waitForFunction(w => Math.abs(document.getElementById('stage').getBoundingClientRect().width - w) < 1, width);
-      for (const name of ['background', 'layout', 'typography', 'focus', 'clock', 'picture', 'tv', 'rotation']) {
-        await group(name === 'rotation' ? 'background' : name);
-        if (name === 'rotation') await act('background.rotation');
-        const geometry = await current.evaluate(() => {
-          const stage = document.getElementById('stage').getBoundingClientRect();
-          const actions = ShoreQA.actions();
-          return [...document.querySelectorAll('#stage [data-action]')].filter(e => actions.includes(e.getAttribute('data-action')) && e.getClientRects().length).map(e => {
-            const r = e.getBoundingClientRect();
-            const parts = [...e.querySelectorAll('.setting-name, .setting-tick svg')].map(part => part.getBoundingClientRect());
-            const partsFit = parts.every(p => p.x >= r.x - 1 && p.y >= r.y - 1 && p.right <= r.right + 1 && p.bottom <= r.bottom + 1);
-            const name = e.querySelector('.setting-name'), tick = e.querySelector('.setting-tick svg');
-            const noOverlap = !name || !tick || name.getBoundingClientRect().right <= tick.getBoundingClientRect().left + 1;
-            return { action: e.getAttribute('data-action'), inside: r.x >= stage.x - 1 && r.y >= stage.y - 1 && r.right <= stage.right + 1 && r.bottom <= stage.bottom + 1, fits: e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1 && partsFit && noOverlap, width: r.width, height: r.height };
-          });
-        });
-        check(name + ' choices fit ' + width + ' without clipping', geometry.length > 0 && geometry.every(g => g.inside && g.fits) && (await call('where')).focusCount === 1, geometry);
-        await current.screenshot({ path: out + 'settings-' + name + '-' + width + '.jpg', quality: 90 });
-      }
-    }
-    check('Settings retains pre-rendered materials without live blur', (await noLiveFilters()).length === 0, await noLiveFilters());
-  });
-  await run('Wallpaper failure, preview cancellation and lazy loading', async () => {
-    await page();
-    const resources = await current.evaluate(() => performance.getEntriesByType('resource').map(r => r.name));
-    check('No wallpaper thumbnails loaded at startup', !resources.some(u => /-thumb\./.test(u)), resources.filter(u => /thumb/.test(u)));
-    await wallpaper();
-    const original = (await stored()).wallpaper;
-    await nav('down'); await wallpaperSettled(walls[1].id);
-    check('Preview leaves saved photo unchanged', (await stored()).wallpaper === original);
-    await nav('back'); await ready(); check('Back restores committed photo', (await state()).shown.wall === original);
-    check('Wallpaper Back returns to its Background row', (await state()).settingsGroup === 'background' && (await state()).focusAction === 'background.wallpaper');
-    await scene('home'); const target = walls.find(w => w.id !== original && w.id !== walls[1].id).id;
-    current.__expectedFailures.push('/' + target + '-');
-    await current.route('**/*' + target + '-*.jpg', route => route.abort('failed'));
-    const before = await stored(); await call('look', { wall: target });
-    await current.waitForFunction(() => !ShoreQA.state().pending, null, { timeout: 15000 });
-    check('Failed load keeps saved and displayed photo', same(await stored(), before) && (await state()).shown.wall === original);
-    await current.unroute('**/*' + target + '-*.jpg'); await look({ wall: target });
-    check('Material can recover after failure', (await state()).shown.wall === target);
-  });
-  await run('Wallpaper child keeps the Settings frame at both sizes', async () => {
-    await page();
-    for (const width of [1920, 1280]) for (const layout of ['list', 'dock']) {
-      await scene('home'); await look({ layout });
-      await current.setViewportSize({ width, height: width * 9 / 16 });
-      await current.waitForFunction(w => Math.abs(document.getElementById('stage').getBoundingClientRect().width - w) < 1, width);
-      await group('background'); const frame = await previewFrame(), before = await wallpaperSaved();
-      await act('background.wallpaper');
-      await current.waitForFunction(() => ShoreQA.state().view === 'wallpaper');
-      const names = await current.locator('.wallpaper-choice .setting-name').allTextContents();
-      check(layout + ' Wallpaper shows all fifteen named choices at ' + width, same(names, walls.map(w => w.name)), names);
-      check('Wallpaper entry keeps the existing Home frame ' + layout + '/' + width, same(await previewFrame(), frame));
-      const first = await wallpaperListGeometry();
-      check('Wallpaper list shows about six rows with contained labels ' + layout + '/' + width, first.fullyVisible.length >= 5 && first.fullyVisible.length <= 6 && first.partlyVisible.length <= 7 && first.clippedParts.length === 0 && first.fullyVisible.includes(first.focus) && (await call('where')).focusCount === 1, first);
-      await nav('down', 'down'); await wallpaperSettled(walls[2].id);
-      check('Browsing preserves saved photo and Settings backdrop ' + layout + '/' + width, same(await wallpaperSaved(), before));
-      check('Browsing stays in the same right Home frame ' + layout + '/' + width, same(await previewFrame(), frame));
-      check('Applied tick stays separate from preview focus ' + layout + '/' + width, same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]) && (await state()).focusAction === 'wallpaper.choose.' + walls[2].id && (await state()).shown.wall === walls[2].id && (await call('where')).focusCount === 1);
-      await current.screenshot({ path: out + 'wallpaper-' + layout + '-' + width + '.jpg', quality: 90 });
-      await nav('back'); await ready();
-      check('Wallpaper Back restores its Background row ' + layout + '/' + width, (await state()).settingsGroup === 'background' && (await state()).focusAction === 'background.wallpaper' && (await state()).shown.wall === before.committed.wall && same(await previewFrame(), frame));
-    }
-  });
-  await run('Wallpaper applies in place and Back keeps the latest applied photo', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    check('Applied wallpaper omits the redundant Apply hint', !/apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
-    await nav('down'); await wallpaperSettled(walls[1].id);
-    check('A browsed photo is not saved by focus', same(await wallpaperSaved(), before));
-    check('Unsaved preview explains the OK action', /apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
-    await nav('ok'); await ready();
-    const applied = await wallpaperSaved();
-    check('OK applies once while staying inside Wallpaper', (await state()).view === 'wallpaper' && applied.committed.wall === walls[1].id && applied.writes === before.writes + 1 && applied.attempts === before.attempts + 1 && same(await wallpaperApplied(), ['wallpaper.choose.' + walls[1].id]));
-    check('Successful apply clears its redundant Apply hint', !/apply.*photo/i.test(await current.locator('#appearanceDesc').innerText()));
-    check('Applied photo updates the committed Settings backdrop', applied.backdrop.src.includes('/' + walls[1].id + '-panel.jpg'));
-    await nav('ok'); await current.keyboard.down('Enter'); await current.keyboard.down('Enter'); await current.keyboard.up('Enter');
-    check('Repeated OK on the applied photo is a no-op', same(await wallpaperSaved(), applied));
-    await nav('down'); await wallpaperSettled(walls[2].id); await nav('back'); await ready();
-    check('Back after apply restores the latest applied photo', (await state()).shown.wall === walls[1].id && same(await wallpaperSaved(), applied) && (await state()).focusAction === 'background.wallpaper');
-    await act('background.wallpaper');
-    check('Reopening starts at the applied photo', (await state()).focusAction === 'wallpaper.choose.' + walls[1].id && (await state()).wallpaperPicker.candidate === walls[1].id);
-    await current.locator('[data-action="wallpaper.choose.' + walls[3].id + '"]').hover();
-    check('Pointer hover focuses a photo without applying it', (await state()).focusAction === 'wallpaper.choose.' + walls[3].id && same(await wallpaperSaved(), applied) && (await call('where')).focusCount === 1);
-    await wallpaperSettled(walls[3].id);
-    check('A settled pointer hover previews like remote focus and saves nothing', same(await wallpaperSaved(), applied) && same(await wallpaperApplied(), ['wallpaper.choose.' + walls[1].id]));
-    await current.locator('[data-action="wallpaper.choose.' + walls[3].id + '"]').click(); await ready();
-    check('A pointer row click applies that photo once', (await state()).committed.wall === walls[3].id && (await state()).writes === applied.writes + 1 && (await state()).view === 'wallpaper');
-    await act('wallpaper.back'); await ready();
-    check('On-screen Wallpaper Back restores Background focus', (await state()).settingsGroup === 'background' && (await state()).focusAction === 'background.wallpaper' && (await state()).shown.wall === walls[3].id);
-  });
-  await run('Wallpaper navigation is bounded and scrolls the catalogue', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    await nav('up');
-    check('Up from the first wallpaper reaches Back without wrapping', (await state()).focusAction === 'wallpaper.back' && (await state()).shown.wall === walls[0].id);
-    check('Back still shows its return hint', /background|return/i.test(await current.locator('#appearanceDesc').innerText()));
-    await nav('down');
-    check('Down from Back restores the current candidate', (await state()).focusAction === 'wallpaper.choose.' + walls[0].id);
-    await nav(...Array(walls.length - 1).fill('down')); await wallpaperSettled(walls.at(-1).id); await wallpaperRowVisible(walls.at(-1).id);
-    const end = await wallpaperListGeometry();
-    check('Last wallpaper scrolls fully into view', end.fullyVisible.includes('wallpaper.choose.' + walls.at(-1).id) && end.top > 0 && end.clippedParts.length === 0, end);
-    await nav('down', 'down');
-    check('Down at the catalogue end does not wrap', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id && same(await wallpaperSaved(), before));
-    await nav('left'); check('Left from a scrolled row reaches Back', (await state()).focusAction === 'wallpaper.back');
-    await nav('right'); check('Right from Back restores the scrolled candidate', (await state()).focusAction === 'wallpaper.choose.' + walls.at(-1).id);
-    const top = (await state()).wallpaperPicker.top;
-    await nav(...Array(walls.length - 1 - top).fill('up')); await wallpaperSettled(walls[top].id);
-    await nav('up'); await wallpaperSettled(walls[top - 1].id);
-    check('Up from a scrolled top row continues the catalogue', (await state()).focusAction === 'wallpaper.choose.' + walls[top - 1].id && (await state()).view === 'wallpaper');
-    await nav(...Array(top - 1).fill('up')); await wallpaperSettled(walls[0].id); await wallpaperRowVisible(walls[0].id);
-    const start = await wallpaperListGeometry();
-    check('Returning to the first wallpaper resets scrolling', start.top === 0 && start.fullyVisible.includes('wallpaper.choose.' + walls[0].id), start);
-    await nav('up', 'up');
-    check('Repeated Up stops at Back with no preference writes', (await state()).focusAction === 'wallpaper.back' && same(await wallpaperSaved(), before));
-  });
-  await run('Wallpaper rapid browsing debounces work and OK is never lost', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    const immediate = await current.evaluate(() => {
-      const at = performance.now(); ShoreQA.nav('down', 'down', 'down');
-      return { at, action: ShoreQA.state().focusAction, shown: ShoreQA.state().shown.wall };
-    });
-    check('Rapid browsing updates row focus before loading the preview', immediate.action === 'wallpaper.choose.' + walls[3].id && immediate.shown === walls[0].id, immediate);
-    await wallpaperSettled(walls[3].id);
-    const resources = await current.evaluate(() => performance.getEntriesByType('resource').map(r => ({ name: r.name, start: r.startTime })));
-    const latest = resources.find(r => r.name.endsWith('/wallpapers/' + walls[3].id + '.jpg'));
-    check('Preview work waits for focus to settle', latest && latest.start - immediate.at >= 100, { delay: latest && latest.start - immediate.at });
-    check('Fast skipped rows do not load their full wallpaper bundles', !resources.some(r => [walls[1].id, walls[2].id].some(id => r.name.endsWith('/wallpapers/' + id + '.jpg') || r.name.includes('/materials/' + id + '-'))));
-    check('Debounced preview never saves from focus', same(await wallpaperSaved(), before));
-    await nav('down', 'ok');
-    await current.waitForFunction(id => ShoreQA.state().committed.wall === id && !ShoreQA.state().pending, walls[4].id);
-    check('OK during focus debounce applies the current candidate once', (await state()).writes === before.writes + 1 && (await state()).shown.wall === walls[4].id && (await state()).view === 'wallpaper');
-  });
-  await run('Wallpaper newer previews cancel older queued applies', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    const first = walls[1].id, latest = walls[2].id, pattern = '**/wallpapers/' + first + '.jpg', held = [];
-    let release;
-    const blocked = new Promise(resolve => { release = resolve; });
-    await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
-    try {
-      await nav('down'); await current.waitForFunction(id => ShoreQA.state().pending && ShoreQA.state().pending.target.wall === id, first);
-      await nav('ok'); check('OK while loading records one explicit apply request', !!(await state()).wallpaperPicker.applyPending && same(await wallpaperSaved(), before));
-      await nav('down'); await wallpaperSettled(latest);
-      check('Browsing away cancels the queued apply', !(await state()).wallpaperPicker.applyPending && same(await wallpaperSaved(), before));
-      check('Latest preview installs a matching photo and material bundle', Object.values(await wallpaperBundle()).every(src => src.includes('/' + latest)), await wallpaperBundle());
-      release(); await current.waitForLoadState('networkidle');
-      check('Older completion cannot overwrite or apply the latest preview', held.length > 0 && (await state()).shown.wall === latest && Object.values(await wallpaperBundle()).every(src => src.includes('/' + latest)) && same(await wallpaperSaved(), before));
-      await nav('back'); await ready();
-      check('Back restores the complete committed bundle after rapid browsing', Object.values(await wallpaperBundle()).every(src => src.includes('/' + before.committed.wall)));
-    } finally { release(); await current.unroute(pattern); }
-  });
-  await run('Wallpaper Back cancels loading and queued applies', async () => {
-    await page(); await wallpaper();
-    await current.locator('[data-action="wallpaper.choose.' + walls[1].id + '"]').click(); await ready();
-    const applied = await wallpaperSaved();
-    for (const [index, back] of [[2, 'remote'], [3, 'pointer']]) {
-      if ((await state()).view !== 'wallpaper') await act('background.wallpaper');
-      const target = walls[index].id, pattern = '**/wallpapers/' + target + '.jpg', held = [];
-      let release;
-      const blocked = new Promise(resolve => { release = resolve; });
-      await current.route(pattern, async route => { held.push(route.request().url()); await blocked; await route.continue(); });
-      try {
-        await act('wallpaper.choose.' + target);
-        await current.waitForFunction(() => !!ShoreQA.state().pending && !!ShoreQA.state().wallpaperPicker.applyPending);
-        if (back === 'remote') await nav('back'); else await current.locator('[data-action="wallpaper.back"]').click();
-        await ready();
-        check(back + ' Back cancels pending apply and returns to Wallpaper row', (await state()).focusAction === 'background.wallpaper' && (await state()).shown.wall === applied.committed.wall && same(await wallpaperSaved(), applied));
-        release(); await current.waitForLoadState('networkidle');
-        check(back + ' Back ignores late completion and keeps latest applied photo', held.length > 0 && (await state()).shown.wall === applied.committed.wall && same(await wallpaperSaved(), applied));
-      } finally { release(); await current.unroute(pattern); }
-    }
-  });
-  await run('Wallpaper preview failure restores committed photo and retries preview only', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    await nav('down'); await wallpaperSettled(walls[1].id);
-    const target = walls[2].id, pattern = '**/wallpapers/' + target + '.jpg';
-    current.__expectedFailures.push('/wallpapers/' + target + '.jpg');
-    await current.route(pattern, route => route.abort('failed'));
-    await nav('down'); await current.waitForFunction(() => ShoreQA.actions().includes('wallpaper.retry'));
-    check('Failed browse restores the committed frame rather than another unsaved preview', (await state()).shown.wall === before.committed.wall && same(await wallpaperSaved(), before) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
-    check('Failed candidate remains identified for retry', (await state()).wallpaperPicker.candidate === target && /couldn.t|failed|try again/i.test(await current.locator('#appearance').innerText()));
-    await current.unroute(pattern); await act('wallpaper.retry'); await wallpaperSettled(target);
-    check('Retrying a failed browse does not authorise a save', same(await wallpaperSaved(), before) && !(await state()).wallpaperPicker.applyPending);
-    check('Successful preview Retry returns focus to its candidate', (await state()).focusAction === 'wallpaper.choose.' + target);
-    await nav('ok'); await ready();
-    check('Explicit OK can apply the recovered preview', (await state()).committed.wall === target && (await state()).writes === before.writes + 1);
-  });
-  await run('Wallpaper explicit apply and storage failures preserve applied state', async () => {
-    await page(); await wallpaper(); const before = await wallpaperSaved();
-    const target = walls[2].id, pattern = '**/wallpapers/' + target + '.jpg';
-    current.__expectedFailures.push('/wallpapers/' + target + '.jpg');
-    await current.route(pattern, route => route.abort('failed'));
-    await act('wallpaper.choose.' + target); await current.waitForFunction(() => ShoreQA.actions().includes('wallpaper.retry'));
-    check('Failed explicit apply changes no committed photo, tick or storage', same(await wallpaperSaved(), before) && same(await wallpaperApplied(), ['wallpaper.choose.' + before.committed.wall]));
-    await current.unroute(pattern); await act('wallpaper.retry'); await ready();
-    check('Retry preserves explicit apply intent and stays in the picker', (await state()).committed.wall === target && (await state()).writes === before.writes + 1 && (await state()).view === 'wallpaper');
-    const applied = await wallpaperSaved(), requests = [];
-    current.on('request', request => { if (request.url().endsWith('/wallpapers/' + walls[3].id + '.jpg') || request.url().includes('/materials/' + walls[3].id + '-')) requests.push(request.url()); });
-    await nav('down'); await wallpaperSettled(walls[3].id);
-    const loadedRequests = requests.length;
-    await current.evaluate(() => { __failWrites = true; }); await nav('ok');
-    await current.waitForFunction(() => ShoreQA.actions().includes('wallpaper.retry'));
-    const failed = await wallpaperSaved();
-    check('Failed wallpaper save preserves applied photo, tick and backdrop', failed.stored === applied.stored && same(failed.committed, applied.committed) && same(failed.backdrop, applied.backdrop) && failed.writes === applied.writes && same(await wallpaperApplied(), ['wallpaper.choose.' + target]));
-    check('Storage failure restores the committed frame and names the failed candidate', (await state()).shown.wall === target && Object.values(await wallpaperBundle()).every(src => src.includes('/' + target)) && (await state()).wallpaperPicker.candidate === walls[3].id && (await current.locator('#appearance').innerText()).includes(walls[3].name));
-    await current.evaluate(() => { __failWrites = false; }); await act('wallpaper.retry'); await ready();
-    check('Storage Retry applies the candidate exactly once', (await state()).committed.wall === walls[3].id && (await state()).writes === applied.writes + 1 && (await state()).view === 'wallpaper');
-    check('Storage Retry reuses the already-loaded wallpaper bundle', loadedRequests > 0 && requests.length === loadedRequests, requests);
-  });
-  await run('Wallpaper thumbnails fail without breaking the list or full photo', async () => {
-    await page(); const target = walls[5], pattern = '**/wallpapers/' + target.id + '-thumb.jpg';
-    current.__expectedFailures.push('/wallpapers/' + target.id + '-thumb.jpg');
-    await current.route(pattern, route => route.abort('failed'));
-    await wallpaper();
-    await current.waitForFunction(id => {
-      const slot = document.querySelector('[data-action="wallpaper.choose.' + id + '"] .wallpaper-thumb');
-      return slot && slot.classList.contains('is-missing');
-    }, target.id);
-    await nav(...Array(5).fill('down')); await wallpaperSettled(target.id);
-    const fallback = await current.evaluate(id => {
-      const row = document.querySelector('[data-action="wallpaper.choose.' + id + '"]'), slot = row.querySelector('.wallpaper-thumb'), img = slot.querySelector('img');
-      const r = row.getBoundingClientRect(), b = slot.getBoundingClientRect();
-      return { name: row.textContent, slotVisible: getComputedStyle(slot).display !== 'none' && b.width > 0 && b.height > 0,
-        ratio: b.width / b.height, inside: b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom,
-        imageHidden: !img || getComputedStyle(img).display === 'none' || getComputedStyle(img).visibility === 'hidden' };
-    }, target.id);
-    check('Broken thumbnail keeps its named 16:9 slot without a broken image glyph', fallback.name.includes(target.name) && fallback.slotVisible && fallback.inside && Math.abs(fallback.ratio - 16 / 9) < 0.05 && fallback.imageHidden, fallback);
-    await nav('ok'); await ready();
-    check('A missing thumbnail does not prevent applying its full photo', (await state()).committed.wall === target.id && Object.values(await wallpaperBundle()).every(src => src.includes('/' + target.id)));
-  });
-  await run('Physical-key repeats and Back hierarchy', async () => {
-    await page(); await editor(); await remove('netflix');
-    await current.keyboard.down('Enter'); await current.keyboard.down('Enter');
-    check('Held OK restores once without removing again', (await state()).dock.includes('netflix') && (await state()).dock.length === PRIMARY.length);
-    await current.keyboard.up('Enter');
-    await current.keyboard.down('Escape'); await current.keyboard.down('Escape');
-    check('Held Back closes one layer only', (await call('where')).view === 'settings' && (await state()).focusAction === 'settings.editor');
-    await current.keyboard.up('Escape'); await current.keyboard.press('Escape');
-    check('Released Back reaches Home', (await call('where')).view === 'home');
-  });
-  await run('Background Home releases secondary artwork and restores focus', async () => {
-    await page();
-    const images = () => current.evaluate(() => [...document.querySelectorAll('#photo,#matImg,#sheetBg,.ph-field-img')].filter(el => el.hasAttribute('src')).map(el => el.id).sort());
-    for (const layout of ['dock', 'list']) {
-      await look({ bg: 'photo', layout, focus: 'glass', material: 'soft' });
-      await nav(layout === 'dock' ? 'right' : 'down');
-      const before = await images(), focus = await call('where'), saved = await stored();
-      await current.evaluate(() => __setHidden(true));
-      const kept = await images();
-      check('Hidden ' + layout + ' keeps the first visible frame ready', same(kept, layout === 'dock' ? ['matImg', 'photo'] : ['phFieldImg', 'phFieldImgAlt', 'photo', 'utFieldImg', 'utFieldImgAlt']), kept);
-      await current.evaluate(() => __setHidden(false));
-      await current.waitForFunction(() => [...document.querySelectorAll('#photo,#matImg,#sheetBg,.ph-field-img')].every(el => el.complete && el.naturalWidth));
-      check(layout + ' restores all images without changing selection or saved preferences', same(before, await images()) && same(focus, await call('where')) && same(saved, await stored()));
-    }
-    await look({ layout: 'dock', material: 'frost' });
-    await current.evaluate(() => __setHidden(true));
-    check('Shared material stays available while hidden', (await images()).length === 6);
-    await current.evaluate(() => __setHidden(false));
-    await look({ material: 'soft' });
-    await nav('up');
-    await current.evaluate(() => __setHidden(true));
-    check('Home controls keep their visible lens', (await images()).includes('utFieldImg'));
-    await current.evaluate(() => __setHidden(false));
-    await scene('settings');
-    const before = await images();
-    await current.evaluate(() => __setHidden(true));
-    check('A hidden panel keeps its backdrop', same(before, await images()));
-    await current.evaluate(() => __setHidden(false));
-    check('The restored panel keeps one focus', (await call('where')).focusCount === 1);
-  });
-  await run('Rotation pauses and warm return', async () => {
-    await page({ minuteMs: 120 });
-    await group('background'); await act('background.rotation'); await act('rotation.5'); await scene('home');
-    const first = (await state()).wallpaper;
-    await current.waitForFunction(id => ShoreQA.state().wallpaper !== id, first, { timeout: 4000 });
-    check('Timed rotation advances on photo Home', (await state()).mode === '5');
-    await scene('settings'); const paused = (await state()).wallpaper; await current.waitForTimeout(850);
-    check('Rotation pauses in settings', (await state()).wallpaper === paused);
-    await scene('home'); await current.evaluate(() => __setHidden(true)); const hidden = (await state()).wallpaper; await current.waitForTimeout(850);
-    check('Rotation pauses when hidden', (await state()).wallpaper === hidden);
-    await current.evaluate(() => __setHidden(false));
-    await current.waitForFunction(id => ShoreQA.state().wallpaper !== id, hidden, { timeout: 4000 });
-    await look({ bg: 'dark' }); const flat = (await state()).wallpaper; await current.waitForTimeout(850);
-    check('Flat background retains photo without rotation', (await state()).wallpaper === flat);
-    await look({ bg: 'photo', layout: 'list' }); const photoList = (await state()).wallpaper;
-    await current.waitForFunction(id => ShoreQA.state().wallpaper !== id, photoList, { timeout: 4000 });
-    check('Photo List rotates too', (await state()).look.layout === 'list');
-    await current.evaluate(() => { __setHidden(true); document.getElementById('stage').blur(); __setHidden(false); window.dispatchEvent(new Event('focus')); });
-    const focus = (await state()).focusAction; await current.keyboard.press('ArrowDown');
-    check('Warm return restores remote focus', (await state()).focusAction !== focus && (await call('where')).focusCount === 1);
-    const clock = await current.locator('#caption .clock').textContent();
-    check('Live 12-hour clock has no AM/PM', /^\s*\d{1,2}:\d{2}\s*$/.test(clock), clock);
-  });
-  await run('Open rotation and browser fallback', async () => {
-    await page({ seed: baseline({ mode: 'open' }) }); check('Open mode advances at cold start', (await state()).wallpaper === walls[1].id);
-    const first = (await state()).wallpaper;
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    check('Window focus alone does not repeat open rotation', (await state()).wallpaper === first);
-    await current.reload(); await ready(); check('Next cold start advances again', (await state()).wallpaper === walls[2].id);
+    s = await nav('hold', 'down', 'ok');
+    const writes = s.writes;
+    check('Move lifts the app', s.view === 'home' && !!s.draft && s.draft.id === 'youtube' && same(s.draft.order, PRIMARY) && await shows('#moveHint.is-on'), s.draft);
+    s = await nav('right', 'right', 'right');
+    check('The arrows carry it without saving', same(s.draft.order, ['netflix', 'primevideo', 'disneyplus', 'youtube']) && same(s.home, PRIMARY) && same((await stored()).home, PRIMARY) && s.writes === writes, s.draft);
+    s = await nav('red', 'up', 'hold', '0');
+    check('Other keys wait during a move', s.view === 'home' && !!s.draft);
+    s = await nav('ok');
+    const order = ['netflix', 'primevideo', 'disneyplus', 'youtube'];
+    check('OK saves the new order', !s.draft && same(s.home, order) && same((await stored()).dock, order) && s.toast.text === 'Home order saved' && s.selected === 'youtube' && s.writes === writes + 1 && !(await shows('#moveHint.is-on')), s);
+    s = await nav('hold', 'down', 'ok', 'left', 'back');
+    check('Back cancels a move', !s.draft && same(s.home, order) && s.writes === writes + 1, s.home);
+    s = await nav('hold', 'down', 'ok', 'ok');
+    check('Placing an app where it was saves nothing', !s.draft && s.writes === writes + 1);
+    s = await nav('hold', 'down', 'down', 'ok');
+    check('Remove takes the app off Home', same(s.home, ['netflix', 'primevideo', 'disneyplus']) && s.toast.text === 'Removed YouTube from Home' && same(s.recent, ['youtube']) && same((await stored()).home, s.home), s.home);
+    check('Focus stays in the dock', (await where()).focusCount === 1 && s.selected === 'disneyplus' && s.view === 'home', s.selected);
     await closePage();
-    await page({ mock: false }); await act('home.app.netflix'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
-    check('Browser launch honestly requires TV', /TV/.test(await current.locator('#stage').innerText()));
-    await nav('back'); await library();
-    check('Browser All Apps has no installed fixtures', /TV/.test(await current.locator('#stage').innerText()) && !(await current.locator('[data-action^="apps.open."]').count()));
+
+    await page({ seed: baseline({ dock: ['netflix'] }) });
+    s = await nav('hold');
+    check('A single app cannot be moved', same(s.menu.items, ['open', 'remove']), s.menu);
+    s = await nav('down', 'ok');
+    check('The last app cannot be removed', same(s.home, ['netflix']) && s.toast.text === LAST && s.toast.warn && await shows('#toast.is-on.is-warn'), s.toast);
+    await current.waitForFunction(() => !ShoreQA.state().toast);
+    check('The toast leaves by itself', !(await current.evaluate(() => document.getElementById('toast').classList.contains('is-on'))));
   });
-  await run('Return to the running launcher advances open rotation', async () => {
-    await page({ seed: baseline({ mode: 'open' }) });
-    const cold = await state();
-    check('Open mode advances once at cold start', cold.wallpaper === walls[1].id, cold.wallpaper);
-    await current.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('webOSRelaunch')); });
-    check('Focus or relaunch without being hidden does not advance', (await state()).wallpaper === walls[1].id && (await state()).writes === cold.writes);
-    await current.evaluate(() => { __setHidden(true); document.dispatchEvent(new Event('webOSRelaunch')); __setHidden(false); document.dispatchEvent(new Event('webOSRelaunch')); });
-    await ready();
-    const back = await state();
-    check('Showing the launcher after it was hidden advances exactly once', back.wallpaper === walls[2].id && back.shown.wall === walls[2].id && (await stored()).wallpaper === walls[2].id && back.writes === cold.writes + 1, { wallpaper: back.wallpaper, writes: back.writes });
-    const target = walls[3].id;
-    current.__expectedFailures.push('/' + target + '-', '/wallpapers/' + target + '.jpg');
-    await current.route('**/*' + target + '*.jpg', route => route.abort('failed'));
-    await current.evaluate(() => { __setHidden(true); __setHidden(false); });
-    await current.waitForFunction(() => !ShoreQA.state().pending);
-    check('A photo that fails to load keeps the shown and saved photo', (await state()).shown.wall === walls[2].id && (await stored()).wallpaper === walls[2].id);
-    await current.unroute('**/*' + target + '*.jpg');
-    await group('background'); await act('background.rotation'); await act('rotation.fixed'); await scene('home');
-    await current.evaluate(() => { __setHidden(true); __setHidden(false); }); await ready();
-    check('Fixed mode does not advance on return', (await state()).wallpaper === walls[2].id);
-    await group('background'); await act('background.rotation'); await act('rotation.open'); await look({ bg: 'dark' }); await scene('home');
-    await current.evaluate(() => { __setHidden(true); __setHidden(false); }); await ready();
-    check('A flat background does not advance on return', (await state()).wallpaper === walls[2].id);
-  });
-  await run('Last Home app is saved after a successful launch', async () => {
-    await page();
-    await current.evaluate(() => { __tv.launchFailure = true; });
-    await act('home.app.youtube'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
-    check('A failed launch keeps the saved last app', (await stored()).lastApp === 'netflix' && (await state()).selected === 'youtube');
-    await nav('back'); await current.evaluate(() => { window.dispatchEvent(new Event('focus')); __tv.launchFailure = false; });
-    await act('home.app.youtube'); await current.waitForFunction(() => __tv.calls.length === 2);
-    await current.waitForFunction(() => JSON.parse(localStorage.getItem('cleanframe.home.v1')).lastApp === 'youtube');
-    check('A successful launch saves the last app', (await state()).lastApp === 'youtube');
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await current.reload(); await ready();
-    check('The launched app is selected after a restart', (await state()).selected === 'youtube');
-  });
-  await run('Catalogue Try again asks for a fresh list', async () => {
-    await page({ catalogFailure: true }); await library();
-    check('Opening All apps may use the session catalogue', !(await current.evaluate(() => __tv.appsOptions.at(-1)))?.fresh);
-    await current.evaluate(() => { __tv.catalogFailure = false; }); await act('apps.retry');
-    await current.waitForSelector('[data-action="apps.open.' + EXTRA + '"]');
-    check('Try again bypasses the session catalogue', (await current.evaluate(() => __tv.appsOptions.at(-1)))?.fresh === true);
-    await nav('back'); await library();
-    check('Reopening All apps does not force a fresh list', !(await current.evaluate(() => __tv.appsOptions.at(-1)))?.fresh);
-  });
-  await run('Magic Remote pointer moves focus without OK', async () => {
-    await page(); const before = await stored();
-    const hover = async action => { await current.locator('[data-action="' + action + '"] >> visible=true').hover(); return call('where'); };
-    let where = await hover('home.app.primevideo');
-    check('Dock tile hover selects the app', where.focusAction === 'home.app.primevideo' && (await state()).selected === 'primevideo' && where.focusCount === 1, where);
-    where = await hover('util.settings');
-    check('Home control hover focuses the control', where.focusAction === 'util.settings' && where.focusCount === 1, where);
-    const mutations = await current.evaluate(() => new Promise(resolve => {
-      const stage = document.getElementById('stage'), el = stage.querySelector('[data-action="util.settings"]'), r = el.getBoundingClientRect();
-      let count = 0; const observer = new MutationObserver(list => { count += list.length; });
-      observer.observe(stage, { subtree: true, attributes: true, childList: true, characterData: true });
-      el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, screenX: r.left + 3, screenY: r.top + 3, clientX: r.left + 3, clientY: r.top + 3 }));
-      requestAnimationFrame(() => { observer.disconnect(); resolve(count); });
-    }));
-    check('Moving within the focused control does not re-render', mutations === 0, mutations);
-    await current.keyboard.press('ArrowDown');
-    check('Remote keys continue from pointer focus', (await state()).focusAction === 'home.app.primevideo');
-    await current.keyboard.press('ArrowRight');
-    check('A resting pointer does not take focus back from the remote', (await state()).focusAction === 'home.app.disneyplus' && (await call('where')).focusCount === 1);
-    await look({ layout: 'list' }); where = await hover('home.app.youtube');
-    check('List row hover selects the app', where.focusAction === 'home.app.youtube' && (await state()).selected === 'youtube' && where.focusCount === 1, where);
-    check('Hover neither launches nor saves', (await current.evaluate(() => __tv.calls.length)) === 0 && (await stored()).lastApp === before.lastApp);
-    await library();
-    where = await hover('apps.open.' + BROWSER);
-    check('All apps tile hover focuses the tile', where.focusAction === 'apps.open.' + BROWSER && where.focusCount === 1, where);
-    where = await hover('apps.editor');
-    check('All apps tab hover focuses the tab without opening it', where.focusAction === 'apps.editor' && where.view === 'apps' && where.focusCount === 1, where);
-    await editor();
-    where = await hover('editor.remove.youtube');
-    check('Editor Remove hover focuses without removing', where.focusAction === 'editor.remove.youtube' && (await state()).dock.includes('youtube') && where.focusCount === 1, where);
-    where = await hover('editor.done');
-    check('Editor header hover focuses Done', where.focusAction === 'editor.done' && where.view === 'editor', where);
-    await act('editor.move.netflix'); where = await hover('editor.move.youtube');
-    check('Hover is ignored while an app is lifted', where.focusAction === 'editor.move.netflix' && (await state()).draft?.id === 'netflix', where);
-    await nav('back');
-    await scene('settings'); where = await hover('settings.group.layout');
-    check('Settings row hover focuses the group', where.focusAction === 'settings.group.layout' && where.view === 'settings', where);
-    await group('layout'); const snapshot = await settingsSnapshot(); const radio = (await radios()).find(r => r.checked === 'false' && !r.disabled);
-    where = await hover(radio.action);
-    check('Appearance choice hover focuses without applying', where.focusAction === radio.action && same(await settingsSnapshot(), snapshot) && where.focusCount === 1, where);
-    await scene('home'); await current.evaluate(() => { __tv.launchFailure = true; });
-    await act('home.app.netflix'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
-    where = await hover('message.back');
-    check('Hovering over Back keeps the error open', where.focusAction === 'message.back' && where.view === 'message' && where.focusCount === 1, where);
-    await current.locator('[data-action="message.back"]').click();
-    check('A pointer click still activates', (await call('where')).view === 'home');
-  });
-  await run('Wheel steps through the focused list', async () => {
-    await page();
-    const wheel = (deltaY, times = 1) => current.evaluate(([d, n]) => { for (let i = 0; i < n; i++) document.getElementById('stage').dispatchEvent(new WheelEvent('wheel', { deltaY: d, bubbles: true, cancelable: true })); }, [deltaY, times]);
-    await wheel(120, 6);
-    check('A wheel flick moves the Dock one app', (await state()).selected === 'youtube', (await state()).selected);
-    await current.waitForTimeout(160); await wheel(-120);
-    check('Wheel up moves back along the Dock', (await state()).selected === 'netflix');
-    await look({ layout: 'list' }); await current.waitForTimeout(160); await wheel(120);
-    check('Wheel down moves down the List', (await state()).selected === 'youtube');
-    // On a first visit the catalogue is still loading, so focus starts on the page tab.
-    await library(); if ((await call('where')).zone === 'head') await nav('down');
-    await current.waitForTimeout(160); await wheel(120);
-    const tiles = await current.evaluate(() => [...document.querySelectorAll('[data-action^="apps.open."]')].map(e => e.getAttribute('data-action')));
-    check('Wheel down moves down a row in All apps', (await call('where')).focusAction === tiles[5] && (await call('where')).focusCount === 1, { where: await call('where'), tiles });
-  });
-  await run('Remote Channel, number and colour keys', async () => {
-    const nine = PRIMARY.concat(['com.apple.appletv', 'com.apple.applemusic', 'tv.twitch.tv.starshot.lg', BROWSER, EXTRA]);
-    await page({ seed: baseline({ dock: nine }) });
-    await current.keyboard.press('PageDown');
-    check('Channel Down moves five Home apps', (await state()).selected === nine[5], (await state()).selected);
-    await current.keyboard.press('PageDown');
-    check('Channel Down stops at the last Home app', (await state()).selected === nine[8]);
-    await current.keyboard.press('PageUp'); await current.keyboard.press('PageUp');
-    check('Channel Up stops at the first Home app', (await state()).selected === nine[0] && (await call('where')).zone === 'apps');
-    await look({ layout: 'list' }); await current.keyboard.press('PageDown');
-    check('Channel Down pages the List too', (await state()).selected === nine[5]);
-    await closePage();
-    const key = code => current.evaluate(c => { const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'keyCode', { get: () => c }); document.dispatchEvent(e); document.dispatchEvent(Object.defineProperty(new KeyboardEvent('keyup', { bubbles: true }), 'keyCode', { get: () => c })); }, code);
-    const settle = () => current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await page();
-    await current.keyboard.press('Digit3'); await current.waitForFunction(() => __tv.calls.length === 1);
-    check('Number 3 focuses and opens the third Home app', (await current.evaluate(() => __tv.calls[0].id)) === IDS[2] && (await state()).selected === PRIMARY[2] && (await call('where')).zone === 'apps');
-    await settle(); await key(98); await current.waitForFunction(() => __tv.calls.length === 2);
-    check('Number pad keys open Home apps too', (await current.evaluate(() => __tv.calls[1].id)) === IDS[1]);
-    await settle(); await current.keyboard.press('Digit9'); await current.waitForTimeout(100);
-    check('A number without a Home app does nothing', (await current.evaluate(() => __tv.calls.length)) === 2 && (await state()).selected === PRIMARY[1]);
-    await current.keyboard.down('Digit1'); await current.waitForFunction(() => __tv.calls.length === 3); await settle();
-    await current.keyboard.down('Digit1'); await current.waitForTimeout(100); await current.keyboard.up('Digit1');
-    check('A held number key opens once', (await current.evaluate(() => __tv.calls.length)) === 3);
-    await settle(); await key(403);
-    check('Red opens All apps', (await call('where')).view === 'apps');
-    await key(406); await key(49);
-    check('Colour and number keys are ignored in panels', (await call('where')).view === 'apps' && (await current.evaluate(() => __tv.calls.length)) === 3);
-    await key(10009);
-    check('Tizen Back (10009) is not a webOS key', (await call('where')).view === 'apps');
-    await key(461);
-    check('LG Back (461) closes the panel', (await call('where')).view === 'home');
-    await key(404); await current.waitForFunction(() => __tv.calls.length === 4);
-    check('Green opens Live TV', (await current.evaluate(() => __tv.calls.at(-1).id)) === 'com.webos.app.livetv');
-    await settle(); await key(405);
-    check('Yellow opens Apps on Home', (await call('where')).view === 'editor');
-    await key(461); await key(406);
-    check('Blue opens Settings', (await call('where')).view === 'settings');
-    await library(); await current.keyboard.press('PageDown');
-    const tiles = await current.evaluate(() => [...document.querySelectorAll('[data-action^="apps.open."]')].map(e => e.getAttribute('data-action')));
-    const rowsDown = Math.min(3, Math.ceil(tiles.length / 5) - 1);
-    check('Channel Down moves up to three rows in All apps', rowsDown > 0 && (await state()).focusAction === tiles[Math.min(rowsDown * 5, tiles.length - 1)], { focus: (await state()).focusAction, tiles });
-    await current.keyboard.press('PageUp');
-    check('Channel Up stops at the first row in All apps', (await state()).focusAction === tiles[0] && (await call('where')).zone === 'grid');
-    await editor(); await nav('right', 'right');
-    const others = await current.evaluate(() => [...document.querySelectorAll('[data-action^="editor.add."]')].map(e => e.getAttribute('data-action')));
-    await current.keyboard.press('PageDown');
-    check('Channel Down pages the editor list', (await state()).focusAction === others[Math.min(others.length - 1, 9)], { focus: (await state()).focusAction, others });
-    await current.keyboard.press('PageUp');
-    check('Channel Up stops at the first editor row', (await state()).focusAction === others[0] && (await call('where')).zone === 'other');
-    await wallpaper(); await current.keyboard.press('PageDown'); await wallpaperSettled(walls[6].id);
-    check('Channel Down pages the wallpaper list', (await state()).focusAction === 'wallpaper.choose.' + walls[6].id && (await state()).committed.wall === walls[0].id);
-    await current.keyboard.press('PageUp'); await wallpaperSettled(walls[0].id);
-    check('Channel Up returns to the first wallpaper', (await state()).focusAction === 'wallpaper.choose.' + walls[0].id);
-  });
-  await run('New preferences default safely and old preferences load unchanged', async () => {
-    const legacy = baseline({ dock: ['youtube', 'netflix'], wallpaper: walls[3].id, lastApp: 'youtube', mode: '15' });
-    await page({ seed: legacy });
+
+  const allApps = async () => { await scene('apps'); await loaded(); };
+  await run('All apps: the TV’s catalogue', async () => {
+    await page({ launchMs: 4000 }); await allApps();
     let s = await state();
-    check('Legacy preferences keep their fields', same(s.dock, ['youtube', 'netflix']) && s.wallpaper === walls[3].id && s.mode === '15' && s.lastApp === 'youtube', s);
-    check('Legacy preferences get the new defaults', s.clock === '12' && s.date === 'off' && s.idle === 'off' && s.shift === 'off' && same(s.inputNames, {}), s);
-    check('Defaults are written with the next save', (await stored()).clock === '12' && same((await stored()).inputNames, {}));
+    check('Apps come first, then inputs, each by name', same(s.grid.ids, APP_LIST.concat(INPUT_LIST)), s.grid.ids);
+    check('CleanFrame, system screens and duplicates are left out', !s.grid.ids.includes(APP_ID) && !s.grid.ids.includes('com.webos.app.discovery') && s.grid.ids.filter(id => id === 'netflix').length === 1);
+    check('An app name is shown as text', await text('[data-action="apps.open.' + EXTRA + '"] .gt-name') === UNSAFE_NAME && await current.evaluate(() => window.__catalogXss === undefined && !document.querySelector('#sheet img[onerror]')));
+    const sub = await text('#sheet .aa-sub');
+    check('The header counts apps, inputs and Home', sub.includes('11 apps and 3 inputs') && sub.includes('On Home · 4 of 9'), sub);
+    check('Both sections have a heading', same(await current.evaluate(() => [...document.querySelectorAll('#sheet .g-head')].map(e => e.textContent)), ['Apps', 'Inputs']));
+    const ticked = await current.evaluate(() => [...document.querySelectorAll('#sheet .gt')].filter(e => e.querySelector('.gt-pin')).map(e => e.getAttribute('data-action').slice(10)).sort());
+    check('Home apps carry the tick', same(ticked, PRIMARY.slice().sort()) && await current.evaluate(() => document.querySelector('[data-action="apps.open.netflix"]').getAttribute('aria-label')) === 'Netflix, on Home', ticked);
+    check('Focus starts on the first app', s.grid.index === 0 && s.focusAction === 'apps.open.' + APP_LIST[0] && (await where()).focusCount === 1, s.grid.index);
+    check('Left stops at the row start', (await nav('left')).grid.index === 0);
+    check('Right moves along the row and stops', (await nav('right', 'right', 'right', 'right', 'right', 'right', 'right')).grid.index === 5);
+    check('Down takes the nearest column', (await nav('down')).grid.index === 10);
+    check('Down crosses into Inputs and stops', (await nav('down')).grid.index === 13 && (await nav('down')).grid.index === 13);
+    check('Up returns by the nearest column', (await nav('up')).grid.index === 8 && (await nav('up', 'up')).grid.index === 2);
+    s = await nav('hold');
+    check('Hold OK on a Home app offers Remove', s.view === 'menu' && s.menu.context === 'apps' && s.menu.target === 'disneyplus' && same(s.menu.items, ['open', 'remove']), s.menu);
+    s = await nav('back', 'left', 'left', 'hold');
+    check('Hold OK on another app offers Add', same(s.menu.items, ['open', 'add']) && s.menu.target === MUSIC, s.menu);
+    s = await nav('down', 'ok');
+    check('Add to Home saves and ticks the app', s.view === 'apps' && s.home[4] === MUSIC && s.toast.text === 'Added Apple Music to Home' && same((await stored()).home, s.home) && await shows('[data-action="apps.open.' + MUSIC + '"] .gt-pin') && (await text('#sheet .aa-sub')).includes('5 of 9'), s.toast);
+    check('Its saved record survives a restart', (await stored()).appRecords.some(r => r.id === MUSIC && r.name === 'Apple Music' && r.brand === 'applemusic'), (await stored()).appRecords);
+    s = await nav('right', 'right', 'hold', 'down', 'ok');
+    check('Remove from Home works here too', !s.home.includes('disneyplus') && s.toast.text === 'Removed Disney+ from Home' && !(await shows('[data-action="apps.open.disneyplus"] .gt-pin')), s.toast);
+    s = await nav('hold', 'down', 'ok');
+    check('An app added back returns to its old place', s.home.indexOf('disneyplus') === 3 && s.home.length === 5, s.home);
+    s = await nav('ok'); await answered(1);
+    check('OK opens the app', s.launching === 'Opening Disney+' && same(await launches(), ['com.disney.disneyplus-prod']) && (await state()).lastApp === 'disneyplus', s.launching);
+    s = await nav('back');
+    check('All apps is still open behind the launch screen', s.view === 'apps' && s.grid.index === 2);
+    s = await nav('back');
+    check('Back returns to Home with the new apps', s.view === 'home' && (await actions()).filter(a => a.startsWith('home.app.')).length === 5 && (await where()).focusCount === 1);
     await closePage();
-    // A 0.6.1 save: version 2 with an appearance object and no new fields.
-    const look = { bg: 'dark', wall: walls[2].id, layout: 'list', apps: 'text', font: 'manrope', controls: 'icons', focus: 'type', material: 'frost' };
-    const old = { bg: look.bg, wall: look.wall, layout: look.layout, apps: look.apps, font: look.font, controls: look.controls, focus: look.focus, material: look.material,
-      home: ['primevideo', 'netflix'], recent: ['youtube'], lastApp: 'primevideo', mode: '60', version: 2, look, dock: ['primevideo', 'netflix'], wallpaper: walls[2].id, theme: 'list', appRecords: [] };
-    await page({ seed: old });
-    s = await state();
-    check('A 0.6.1 save loads identically', same(s.look, look) && same(s.home, old.home) && same(s.recent, old.recent) && s.lastApp === old.lastApp && s.mode === old.mode, s);
-    check('A 0.6.1 save gets the new defaults', s.clock === '12' && s.date === 'off' && s.idle === 'off' && s.shift === 'off' && same(s.inputNames, {}));
-    check('Defaults leave the 12-hour clock without a date', /^\s*\d{1,2}:\d{2}\s*$/.test(await current.locator('#caption .clock').textContent()) && !(await current.locator('#caption .clock-date').count()));
-    await closePage();
-    await page({ seed: baseline({ clock: '25', date: 1, idle: '7', shift: 'yes', inputNames: { 'com.webos.app.hdmi1': 'Hacker <b>', 'com.webos.app.hdmi2': 'Xbox', 'bad id!': 'PC', ['__proto__']: 'PC', constructor: 'PC' } }) });
-    s = await state();
-    check('Invalid new values fall back to defaults', s.clock === '12' && s.date === 'off' && s.idle === 'off' && s.shift === 'off', s);
-    check('Only preset input names for safe IDs survive', same(s.inputNames, { 'com.webos.app.hdmi2': 'Xbox' }) && same((await stored()).inputNames, { 'com.webos.app.hdmi2': 'Xbox' }), s.inputNames);
-    await closePage();
-    await page({ seed: baseline({ clock: '24', date: 'on', idle: '15', shift: 'on', inputNames: ['Xbox'] }) });
-    s = await state();
-    check('Valid new values load', s.clock === '24' && s.date === 'on' && s.idle === '15' && s.shift === 'on' && same(s.inputNames, {}), s);
+
+    await page({ seed: baseline({ dock: NINE, appRecords: RECORDS }) }); await allApps();
+    s = await nav(...Array(APP_LIST.indexOf(EXTRA2)).fill('right'), 'hold', 'down', 'ok');
+    check('A tenth app is refused', s.home.length === 9 && s.toast.warn && s.toast.text === FULL && !s.home.includes(EXTRA2), s.toast);
   });
-  await run('Clock format and date', async () => {
-    const expected = () => current.evaluate(() => { const d = new Date(), h = d.getHours(), m = d.getMinutes(); return { h24: (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m, date: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] }; });
-    await page({ seed: baseline({ dock: [EXTRA, 'netflix'], lastApp: EXTRA, appRecords: [{ id: EXTRA, appId: EXTRA, name: UNSAFE_NAME + ' and More', brand: '', icon: '' }] }) });
-    await group('clock');
-    check('Clock group opens on the applied format', (await state()).focusAction === 'choice.clock.12');
-    await act('choice.clock.24');
-    let e = await expected(), clock = (await current.locator('#caption .clock').textContent()).trim();
-    check('24-hour clock is zero-padded', /^\d{2}:\d{2}$/.test(clock) && (clock === e.h24 || clock.slice(0, 2) === e.h24.slice(0, 2)), { clock, e });
-    check('24-hour format is saved', (await stored()).clock === '24');
-    await act('choice.date.on');
-    e = await expected();
-    check('Date line reads like Tue 21 Oct', (await current.locator('#caption .clock-date').textContent()) === e.date, await current.locator('#caption .clock-date').textContent());
-    check('Date is saved', (await stored()).date === 'on');
-    await nav('back');
-    check('Overview summarises the clock', /24-hour, with date/.test(await current.locator('[data-action="settings.group.clock"]').innerText()) && (await state()).focusAction === 'settings.group.clock');
-    await act('settings.group.clock');
-    check('Clock group restores its last choice', (await state()).focusAction === 'choice.date.on');
-    const caption = () => current.evaluate(() => {
-      const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1920, box = e => { const r = e.getBoundingClientRect(); return { top: (r.top - st.top) / k, bottom: (r.bottom - st.top) / k, left: (r.left - st.left) / k, right: (r.right - st.left) / k }; };
-      const q = s => document.querySelector('#caption ' + s), digits = document.querySelectorAll('#caption .clock-digit').length;
-      return { clock: box(q('.clock')), date: box(q('.clock-date')), full: q('.full-name') ? box(q('.full-name')) : null, digits, cell: getComputedStyle(document.getElementById('home')).getPropertyValue('--font-clock-digit').trim() };
-    });
-    for (const font of (await state()).fonts.available) for (const layout of ['list', 'dock']) {
-      await scene('home'); await look({ font, layout });
-      const g = await caption();
-      check('Clock and date stack without overlap ' + font + '/' + layout, g.clock.bottom <= g.date.top + 1 && (!g.full || g.date.bottom <= g.full.top + 1) && (g.cell === '0.00px' ? g.digits === 0 : g.digits === 4), g);
-      if (layout === 'list') check('List full name stays above the first row with a date ' + font, g.full && g.full.bottom <= 221, g);
+
+  await run('All apps: loading, failure and retry', async () => {
+    await page(); await tv({ holdCatalog: true });
+    await scene('apps');
+    let s = await state();
+    check('A slow TV shows that the apps are loading', await text('#sheet .aa-state h2') === 'Finding your apps' && s.catalog.loading && s.grid.ids.length === 0, s.catalog);
+    check('Back still works while loading', (await nav('ok', 'hold', 'down')).view === 'apps' && (await nav('back')).view === 'home');
+    await closePage();
+
+    await page({ catalogFailure: true }); await allApps();
+    s = await state();
+    check('A failed read says so and offers Try again', await text('#sheet .aa-state h2') === 'Couldn’t read the TV’s apps' && !!s.catalog.error && (await actions()).includes('apps.retry') && s.grid.ids.length === 0, s.catalog);
+    await tv({ catalogFailure: false });
+    await nav('ok'); await loaded(); s = await state();
+    check('OK tries again with a fresh read', s.grid.ids.length === 14 && !s.catalog.error && same(await lastOptions(), { fresh: true }) && (await where()).focusCount === 1, s.grid);
+    await closePage();
+
+    await page({ catalogFailure: true }); await tv({ catalogDenied: true }); await allApps();
+    s = await state();
+    check('A TV that refuses the list falls back to known apps', await current.evaluate(() => FrameDevice.source) === 'fixed' && s.grid.ids.includes('netflix') && s.grid.ids.includes(MUSIC) && !s.grid.ids.includes(EXTRA2) && !s.catalog.error, s.grid.ids);
+    await closePage();
+
+    await page({ catalog: [] }); await allApps();
+    check('An empty TV list says so', await text('#sheet .aa-state h2') === 'No apps found' && !(await actions()).includes('apps.retry'));
+  });
+
+  await run('All apps: a long list scrolls', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => point(['com.example.app' + String(i).padStart(2, '0'), 'App ' + String(i).padStart(2, '0')]));
+    await page({ catalog: many.concat(INPUTS.map(point)) }); await allApps();
+    const inView = () => current.evaluate(() => { const w = document.querySelector('#sheet .gridwin').getBoundingClientRect(), f = document.querySelector('#sheet .gt.is-focus').getBoundingClientRect(); return f.top >= w.top - 14 && f.bottom <= w.bottom + 14; });
+    let s = await state();
+    check('Every app is listed', s.grid.ids.length === 63 && s.grid.scroll === 0 && await inView(), s.grid.ids.length);
+    s = await nav('down', 'down', 'down', 'down', 'down'); await rest();
+    check('The grid scrolls to keep focus in view', s.grid.index === 30 && s.grid.scroll > 0 && await inView(), s.grid);
+    s = await nav('pagedown'); await rest();
+    check('Channel Down pages three rows', s.grid.index === 48 && await inView(), s.grid);
+    s = await nav('pagedown', 'pagedown'); await rest();
+    check('Paging ends on the inputs', s.grid.index === 60 && await inView() && (await where()).focusCount === 1, s.grid);
+    s = await nav('pageup', 'pageup', 'pageup', 'pageup', 'pageup'); await rest();
+    check('Channel Up pages back to the top', s.grid.index === 0 && s.grid.scroll === 0 && await inView(), s.grid);
+  });
+
+  await run('Settings: categories and rows', async () => {
+    await page(); await scene('settings'); await loaded();
+    let s = await state();
+    check('Settings opens on the category list', s.view === 'settings' && s.settings.zone === 'rail' && s.settings.category === 'wall' && s.focusAction === 'settings.group.wall' && (await where()).focusCount === 1, s.settings);
+    const cats = ['wall', 'layout', 'style', 'clock', 'picture', 'home', 'tv'], seen = [];
+    for (const cat of cats.slice(1)) { s = await nav('down'); seen.push(s.focusAction === 'settings.group.' + cat && (await where()).focusCount === 1 ? s.settings.category : null); }
+    check('Down walks every category', same(seen, cats.slice(1)), seen);
+    check('Down stops at the last category', (await nav('down')).settings.category === 'tv');
+    await current.waitForFunction(v => (document.querySelector('#sheet .rail-foot') || {}).textContent === 'CleanFrame ' + v, VERSION);
+    check('The version comes from the app manifest', await text('#sheet .about-name') === 'CleanFrame ' + VERSION);
+    s = await nav('right');
+    check('Right enters the category', s.settings.zone === 'detail' && s.settings.row === 'lghome' && s.focusAction === 'tv.home', s.settings);
+    check('Down and Up move between rows', (await nav('down')).focusAction === 'tv.settings' && (await nav('down')).focusAction === 'tv.settings' && (await nav('up')).focusAction === 'tv.home');
+    s = await nav('left');
+    check('Left returns to the category list', s.settings.zone === 'rail' && s.focusAction === 'settings.group.tv');
+    check('OK enters too, and Back steps out', (await nav('ok')).settings.zone === 'detail' && (await nav('back')).settings.zone === 'rail');
+    const rows = {
+      wall: ['choice.bg.photo', 'choice.bg.light', 'choice.bg.dark', 'wallpaper.choose.' + walls[0].id, 'rotation.fixed'],
+      layout: ['choice.layout.dock', 'choice.layout.list', 'choice.apps.both', 'choice.apps.icons', 'choice.apps.text', 'choice.controls.both', 'choice.controls.icons', 'choice.controls.text'],
+      style: ['choice.font.manrope', 'choice.focus.glass', 'choice.focus.type', 'choice.material.soft', 'choice.material.frost', 'choice.material.tint'],
+      clock: ['choice.clock.24', 'choice.clock.12', 'toggle.date', 'toggle.shift'],
+      picture: ['picture.start', 'choice.idle.off', 'choice.idle.5', 'choice.idle.15', 'choice.idle.30'],
+      home: ['editor.move.netflix', 'editor.move.disneyplus', 'editor.add.' + APP_LIST[0]],
+      tv: ['tv.home', 'tv.settings']
+    };
+    for (const cat of cats) {
+      await act('settings.group.' + cat);
+      const list = await actions(), w = await where();
+      check(cat + ' offers its rows', rows[cat].every(a => list.includes(a)) && w.focusAction === 'settings.group.' + cat && w.focusCount === 1, list);
     }
-    await current.reload(); await ready();
-    check('Clock options survive reload', (await state()).clock === '24' && (await current.locator('#caption .clock-date').count()) === 1);
+    check('Back from the list returns to Home', (await nav('back')).view === 'home');
   });
-  await run('Picture mode starts and returns', async () => {
-    await page();
-    const pictureShown = () => current.evaluate(() => ({ view: ShoreQA.state().view, home: getComputedStyle(document.getElementById('home')).visibility, caption: getComputedStyle(document.getElementById('caption')).visibility,
-      bg: getComputedStyle(document.getElementById('bg')).display, photo: document.getElementById('photo').getAttribute('src') || '', focus: ShoreQA.where().focusCount, sheet: document.getElementById('sheet').hidden }));
-    await nav('right'); const homeFocus = (await state()).focusAction, sel = (await state()).selected;
-    await group('picture');
-    check('Picture group opens on Start now', (await state()).focusAction === 'picture.start');
-    await act('picture.start');
-    let p = await pictureShown();
-    check('Start now shows the photo alone with the clock', p.view === 'picture' && p.home === 'hidden' && p.caption === 'visible' && p.bg === 'block' && p.photo.includes(walls[0].id) && p.focus === 0 && p.sheet, p);
-    await nav('right');
-    check('Any key returns to Home with the previous focus and does not act', (await call('where')).view === 'home' && (await state()).focusAction === homeFocus && (await state()).selected === sel, await call('where'));
-    await scene('settings');
-    check('Settings remembers the Picture group', (await state()).focusAction === 'settings.group.picture');
-    await scene('home');
-    await current.keyboard.press('Digit0');
-    check('Key 0 starts Picture mode on Home', (await state()).view === 'picture');
-    await current.keyboard.down('ArrowRight'); await current.keyboard.down('ArrowRight');
-    check('A held key wakes once and its repeats do nothing', (await state()).view === 'home' && (await state()).selected === sel);
-    await current.keyboard.up('ArrowRight');
-    await current.keyboard.down('Digit0'); await current.keyboard.down('Digit0');
-    check('A held 0 stays in Picture mode', (await state()).view === 'picture');
-    await current.keyboard.up('Digit0'); await current.keyboard.press('Enter');
-    check('OK in Picture mode returns without launching', (await state()).view === 'home' && (await current.evaluate(() => __tv.calls.length)) === 0);
-    await current.keyboard.press('Digit0'); await current.waitForTimeout(600);
-    await current.mouse.move(400, 300); await current.mouse.move(420, 320);
-    check('Pointer movement returns to Home', (await state()).view === 'home');
-    await current.keyboard.press('Digit0'); await current.mouse.click(960, 800);
-    check('A click returns to Home without opening anything', (await state()).view === 'home' && (await current.evaluate(() => __tv.calls.length)) === 0);
-    await act('util.apps'); await current.keyboard.press('Digit0');
-    check('Key 0 is ignored in panels', (await state()).view === 'apps');
-    await scene('home'); await current.keyboard.press('Digit0'); await current.evaluate(() => { __setHidden(true); __setHidden(false); });
-    check('Hiding CleanFrame ends Picture mode', (await state()).view === 'home');
-    await look({ bg: 'dark' }); await current.keyboard.press('Digit0'); await ready();
-    p = await pictureShown();
-    check('A flat background still shows the photo in Picture mode', p.view === 'picture' && p.bg === 'block' && p.photo.includes((await state()).wallpaper) && (await state()).shown.bg === 'dark', p);
-    check('Picture mode uses no live blur', (await noLiveFilters()).length === 0);
-    await current.screenshot({ path: out + 'picture-dark-1920.jpg', quality: 90 });
-    await nav('back');
-    check('Back returns from Picture mode to flat Home', (await state()).view === 'home' && (await call('where')).focusCount === 1);
+
+  await run('Settings: layout and style', async () => {
+    await page(); await scene('settings'); await act('settings.group.layout');
+    let s = await nav('right');
+    const writes = s.writes;
+    check('The row opens on the value in use', s.settings.row === 'layout' && s.focusAction === 'choice.layout.dock', s.settings);
+    await nav('right'); await ready(); s = await state();
+    check('Right chooses List and saves it once', s.look.layout === 'list' && s.writes === writes + 1 && (await stored()).look.layout === 'list' && (await stored()).theme === 'list' && (await classes()).includes('l-list') && s.focusAction === 'choice.layout.list', s.look);
+    check('The preview chip reads Saved', await chip() === 'Saved');
+    s = await nav('right');
+    check('Right stops at the last value', s.look.layout === 'list' && s.writes === writes + 1);
+    await nav('left'); await ready();
+    check('Left chooses Dock again', (await state()).look.layout === 'dock' && (await classes()).includes('l-dock'));
+    check('Left on the first value returns to the categories', (await nav('left')).settings.zone === 'rail');
+    await nav('right', 'down'); await nav('right'); await ready();
+    check('Apps can show icons alone', (await state()).look.apps === 'icons' && (await classes()).includes('a-icons') && (await state()).settings.row === 'apps');
+    await nav('down'); await nav('right', 'right'); await ready();
+    check('Controls can show names alone', (await state()).look.controls === 'text' && (await classes()).includes('u-text'));
+    await nav('back'); await act('settings.group.style');
+    s = await nav('right');
+    const other = s.fonts.available.find(f => f !== 'manrope'), face = () => current.evaluate(() => getComputedStyle(document.querySelector('#caption .clock')).fontFamily);
+    const manrope = await face();
+    check('Typeface opens on Manrope, with another to choose', s.focusAction === 'choice.font.manrope' && !!other, s.fonts);
+    await nav('right'); await ready(); s = await state();
+    check('Choosing a typeface loads and applies it', s.look.font === other && s.shown.font === other && s.fonts.loaded.includes(other) && (await stored()).look.font === other && await face() !== manrope, s.fonts);
+    check('Menus stay in Manrope', (await current.evaluate(() => getComputedStyle(document.querySelector('#sheet .cat')).fontFamily)).includes('Manrope'));
+    await nav('down'); await nav('right'); await ready();
+    check('Focus can be type alone', (await state()).look.focus === 'type' && (await classes()).includes('f-type'));
+    await nav('down'); await nav('right'); await ready();
+    check('Glass can be frosted', (await state()).look.material === 'frost' && (await classes()).includes('m-frost') && (await noLiveFilters()).length === 0);
+    await look({ bg: 'dark' });
+    s = await nav('down', 'down', 'down');
+    check('Glass is skipped on a plain background', s.settings.row === 'focus' && (await text('#sheet .row[data-row="2"] .row-label')).includes('needs the Photo background'), s.settings);
+    await act('choice.material.tint'); await ready();
+    check('...and a click on it changes nothing', (await state()).look.material === 'frost' && (await state()).settings.row === 'focus');
   });
-  await run('Picture mode starts after idle time on Home only', async () => {
-    await page({ minuteMs: 100, seed: baseline({ idle: '5' }) });
-    await current.waitForFunction(() => ShoreQA.state().view === 'picture', null, { timeout: 4000 });
-    check('Idle Home starts Picture mode after the chosen time', (await call('where')).focusCount === 0);
-    await nav('down');
-    check('A key after idle start returns Home', (await state()).view === 'home' && (await state()).idleTimer.armed);
-    for (let i = 0; i < 8; i++) { await current.mouse.move(300 + i * 40, 300); await current.waitForTimeout(120); }
-    check('Pointer movement keeps Home awake', (await state()).view === 'home');
-    await current.waitForFunction(() => ShoreQA.state().view === 'picture', null, { timeout: 4000 });
-    await nav('back'); await scene('settings'); await current.waitForTimeout(900);
-    check('The idle timer does not run outside Home', (await state()).view === 'settings' && !(await state()).idleTimer.armed);
-    await group('picture'); await act('choice.idle.off'); await scene('home'); await current.waitForTimeout(900);
-    check('Idle Off never starts Picture mode', (await state()).view === 'home' && (await stored()).idle === 'off');
-    await current.evaluate(() => __setHidden(true));
-    check('The idle timer stops while CleanFrame is hidden', !(await state()).idleTimer.armed);
-  });
-  await run('Picture mode rotation and crossfade', async () => {
-    await page({ minuteMs: 100, seed: baseline({ mode: '5' }) });
-    const first = (await state()).wallpaper;
-    await current.keyboard.press('Digit0');
-    check('Rotation counts Picture mode time', (await state()).rotation.active && (await state()).view === 'picture');
-    await current.waitForFunction(id => ShoreQA.state().wallpaper !== id, first, { timeout: 5000 });
-    const next = (await state()).wallpaper;
-    check('Picture mode advances the wallpaper on the rotation interval', next === walls[1].id && (await state()).view === 'picture' && (await stored()).wallpaper === next);
-    check('The old photo crossfades out over the new one', await current.evaluate(() => !!document.querySelector('.photo-out')) && (await current.locator('#photo').getAttribute('src')).includes(next));
-    const loaded = await current.evaluate(id => [...new Set(performance.getEntriesByType('resource').map(r => new URL(r.name).pathname).filter(u => u.includes('/' + id)))], next);
-    check('Rotation loads only the existing bundle images', loaded.length > 0 && loaded.every(u => new RegExp('/wallpapers/' + next + '(-panel)?\\.jpg$|/materials/' + next + '-').test(u)), loaded);
-    await nav('back'); await look({ bg: 'light' });
-    const flat = (await state()).wallpaper;
-    await current.keyboard.press('Digit0');
-    await current.waitForFunction(id => ShoreQA.state().wallpaper !== id, flat, { timeout: 5000 }); await ready();
-    check('Picture mode rotates on a flat background too', (await current.locator('#photo').getAttribute('src')).includes((await state()).wallpaper) && (await state()).look.bg === 'light');
-    await nav('back'); await closePage();
-    await page({ minuteMs: 100, seed: baseline({ mode: 'fixed' }) });
-    await current.keyboard.press('Digit0'); await current.waitForTimeout(900);
-    check('Fixed keeps one photo in Picture mode', (await state()).wallpaper === walls[0].id && (await state()).view === 'picture');
-  });
-  await run('Input names', async () => {
-    const HDMI1 = 'com.webos.app.hdmi1', HDMI2 = 'com.webos.app.hdmi2', LIVE = 'com.webos.app.livetv';
-    const inputsCatalog = CATALOG.concat([{ id: HDMI1, name: 'HDMI 1', show: true }, { id: HDMI2, name: 'HDMI 2', show: true }, { id: LIVE, name: 'Live TV', show: true }]);
-    const gridNames = () => current.locator('[data-action^="apps.open."] .label').allTextContents();
-    await page({ catalog: inputsCatalog }); await library();
-    check('All apps has no Rename action', !(await call('actions')).includes('apps.rename'));
-    await act('apps.inputs'); await nav('down', 'right', 'up');
-    check('Inputs page offers Rename next to its tab', same((await call('actions')).filter(a => /^apps\.(all|inputs|rename|editor)$/.test(a)), ['apps.all', 'apps.inputs', 'apps.rename', 'apps.editor']) && (await state()).focusAction === 'apps.inputs');
-    await nav('right', 'ok');
-    check('Rename opens on the last focused input', (await state()).view === 'rename' && (await state()).rename.input === HDMI2 && (await state()).focusAction === 'rename.input.' + HDMI2 && (await call('where')).focusCount === 1, (await state()).rename);
-    await nav('right');
-    check('Right reaches the names at the applied choice', (await state()).focusAction === 'rename.name.0');
-    const before = (await state()).writes;
-    await nav('right', 'ok');
-    check('OK saves a preset name', same((await stored()).inputNames, { [HDMI2]: 'PlayStation' }) && (await state()).writes === before + 1);
-    await nav('ok');
-    check('OK on the applied name does not write again', (await state()).writes === before + 1);
-    check('The input list shows the new and original names', (await current.locator('[data-action="rename.input.' + HDMI2 + '"]').innerText()).replace(/\s+/g, ' ').includes('PlayStation HDMI 2'));
-    await nav('back');
-    check('Back returns from names to inputs', (await state()).focusAction === 'rename.input.' + HDMI2);
-    await nav('back');
-    check('Back returns to Inputs on the renamed input', (await state()).view === 'apps' && (await state()).focusAction === 'apps.open.' + HDMI2 && same(await gridNames(), ['HDMI 1', 'PlayStation', 'Live TV']), await gridNames());
-    check('A renamed input keeps its bundled glyph', (await current.locator('[data-action="apps.open.' + HDMI2 + '"] [data-mark]').getAttribute('data-mark')) === 'input-hdmi');
-    await nav('ok'); await current.waitForFunction(() => __tv.calls.length === 1);
-    check('Grid OK still launches the input', (await current.evaluate(() => __tv.calls[0].id)) === HDMI2);
-    await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await editor(); await act('editor.add.' + HDMI2);
-    check('The editor uses the new name', (await current.locator('[data-action="editor.move.' + HDMI2 + '"]').innerText()).includes('PlayStation'));
-    await scene('home');
-    check('Home uses the new name', (await current.locator('[data-action="home.app.' + HDMI2 + '"]').getAttribute('aria-label')) === 'PlayStation' && (await current.locator('[data-action="home.app.' + HDMI2 + '"]').innerText()).includes('PlayStation'));
-    await current.evaluate(() => { __tv.launchFailure = true; }); await act('home.app.' + HDMI2);
-    await current.waitForFunction(() => ShoreQA.where().view === 'message');
-    check('The launch error title uses the new name', (await current.locator('.msg-title').innerText()) === 'PlayStation');
-    await current.evaluate(() => { window.dispatchEvent(new Event('focus')); __tv.launchFailure = false; });
-    await current.reload(); await ready(); await library(); await act('apps.inputs');
-    check('Input names survive reload', same(await gridNames(), ['HDMI 1', 'PlayStation', 'Live TV']));
-    await act('apps.rename');
-    await current.locator('[data-action="rename.name.2"]').hover();
-    check('Pointer hover focuses a name without saving it', (await state()).focusAction === 'rename.name.2' && (await stored()).inputNames[HDMI1] === undefined);
-    await current.evaluate(() => { __failWrites = true; }); await nav('ok');
-    check('A failed save keeps the name and says so', same((await stored()).inputNames, { [HDMI2]: 'PlayStation' }) && /couldn.t save/i.test(await current.locator('.s-sub').innerText()));
-    await current.evaluate(() => { __failWrites = false; }); await nav('ok');
-    check('OK retries the failed save', (await stored()).inputNames[HDMI1] === 'Xbox');
-    await nav('back', 'down');
-    await nav('right'); await current.locator('[data-action="rename.name.0"]').click();
-    check('Original name removes the saved name', same((await stored()).inputNames, { [HDMI1]: 'Xbox' }));
-    await act('rename.done');
-    check('Done returns to Inputs', (await state()).view === 'apps' && same(await gridNames(), ['Xbox', 'HDMI 2', 'Live TV']), await gridNames());
-  });
-  await run('Screen shift keeps the glass registered', async () => {
-    await page({ minuteMs: 60 });
-    const registration = () => current.evaluate(() => {
-      const st = document.getElementById('stage').getBoundingClientRect(), k = st.width / 1920;
-      return [...document.querySelectorAll('.ph-plate.is-current .ph-field-img, #matImg')].filter(e => e.getClientRects().length && getComputedStyle(e.closest('.ph-plate, .dock')).display !== 'none').map(e => { const r = e.getBoundingClientRect(); return { id: e.id, dx: (r.left - st.left) / k, dy: (r.top - st.top) / k }; });
-    });
-    // The test cycle is 1.8 s, so read the position and the current offset together.
-    const homeBox = () => current.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('home').getBoundingClientRect(), k = st.width / 1920, s = ShoreQA.state().screenShift; return { x: (r.left - st.left) / k, y: (r.top - st.top) / k, shift: [s.x, s.y] }; });
-    check('Screen shift is off by default', !(await state()).screenShift.on && (await state()).screenShift.transform === '');
-    await group('clock'); await act('choice.shift.on');
-    let s = (await state()).screenShift;
-    check('Screen shift moves Home with one small transform', s.on && /^translate\(/.test(s.transform) && Math.hypot(s.x, s.y) > 0 && Math.hypot(s.x, s.y) <= 4 && (await stored()).shift === 'on', s);
-    await scene('home'); await nav('up');
-    let box = await homeBox(), reg = await registration();
-    check('Dock, controls and clock move by the shift', Math.abs(box.x - box.shift[0]) < .6 && Math.abs(box.y - box.shift[1]) < .6, box);
-    check('Dock material and the control lens stay registered to the photo', reg.length === 2 && reg.every(r => Math.abs(r.dx) < .6 && Math.abs(r.dy) < .6), reg);
-    await nav('down'); await look({ layout: 'list', focus: 'glass' });
+
+  await run('Settings: clock, date and screen shift', async () => {
+    await page(); await scene('settings'); await act('settings.group.clock');
+    let s = await nav('right');
+    check('Time format opens on 12-hour', s.focusAction === 'choice.clock.12' && s.clock === '12' && /^([1-9]|1[0-2]):[0-5]\d$/.test(await text('#caption .clock')), await text('#caption .clock'));
+    s = await nav('left');
+    check('24-hour is saved and shown', s.clock === '24' && (await stored()).clock === '24' && /^([01]\d|2[0-3]):[0-5]\d$/.test(await text('#caption .clock')), await text('#caption .clock'));
+    s = await nav('down');
+    check('The date starts off', s.focusAction === 'toggle.date' && s.date === 'off' && !(await shows('#caption .clock-date')));
+    s = await nav('ok');
+    const day = await current.evaluate(() => new Date().getDate());
+    check('OK turns the date on', s.date === 'on' && (await stored()).date === 'on' && new RegExp('^[A-Z][a-z]+ ' + day + ' [A-Z][a-z]+$').test(await text('#caption .clock-date')), await text('#caption .clock-date'));
+    check('Screen shift starts off', !s.screenShift.on && s.screenShift.transform === '');
+    s = await nav('down', 'ok');
+    const offset = (s.screenShift.transform.match(/-?\d+/g) || []).map(Number);
+    check('Screen shift moves Home by a few pixels', s.shift === 'on' && s.screenShift.on && SHIFTS.some(p => same(p, [s.screenShift.x, s.screenShift.y])) && same(offset, [s.screenShift.x, s.screenShift.y]) && (await stored()).shift === 'on', s.screenShift);
+    await scene('home'); await nav('up'); await sceneRest();
+    const box = await current.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('home').getBoundingClientRect(); return [r.left - st.left, r.top - st.top]; });
+    check('Home moves by the shift', Math.abs(box[0] - offset[0]) < .6 && Math.abs(box[1] - offset[1]) < .6, box);
+    let reg = await registration();
+    check('The dock and control glass stay on the photo', reg.length === 2 && registered(reg), reg);
+    await nav('down'); await look({ layout: 'list' }); await rest();
     reg = await registration();
-    check('The List plate stays registered to the photo', reg.length === 1 && reg.every(r => Math.abs(r.dx) < .6 && Math.abs(r.dy) < .6), reg);
-    await current.waitForFunction(old => { const s = ShoreQA.state().screenShift; return s.x !== old.x || s.y !== old.y; }, s, { timeout: 4000 });
-    const moved = (await state()).screenShift; reg = await registration();
-    check('The offset changes on the fixed cycle', Math.hypot(moved.x, moved.y) <= 4 && reg.every(r => Math.abs(r.dx) < .6 && Math.abs(r.dy) < .6), { moved, reg });
-    await current.keyboard.press('Digit0');
-    box = await homeBox();
-    check('Picture mode clock shifts too', (await state()).view === 'picture' && Math.hypot(box.shift[0], box.shift[1]) > 0 && Math.abs(box.x - box.shift[0]) < .6 && Math.abs(box.y - box.shift[1]) < .6, box);
-    await nav('back'); await group('clock'); await act('choice.shift.off'); await scene('home');
-    box = await homeBox(); reg = await registration();
-    check('Turning screen shift off restores the original position', !(await state()).screenShift.on && (await state()).screenShift.transform === '' && Math.abs(box.x) < .1 && Math.abs(box.y) < .1 && reg.every(r => Math.abs(r.dx) < .6 && Math.abs(r.dy) < .6), { box, reg });
+    check('The list plate and control glass stay on the photo', reg.length === 2 && registered(reg), reg);
+    await scene('settings'); await act('settings.group.clock'); await nav('right', 'down', 'down');
+    s = await nav('ok');
+    check('Turning it off puts Home back', s.shift === 'off' && !s.screenShift.on && s.screenShift.transform === '', s.screenShift);
+    await closePage();
+
+    await page({ minuteMs: 20, seed: baseline({ shift: 'on' }) });
+    const first = (await state()).screenShift;
+    await current.waitForFunction(old => { const n = ShoreQA.state().screenShift; return n.x !== old.x || n.y !== old.y; }, first);
+    check('The shift changes at each period', registered(await registration()), await registration());
+    await hide(true);
+    const paused = (await state()).screenShift;
+    await current.waitForTimeout(900);
+    check('It rests while CleanFrame is hidden', same((await state()).screenShift, paused));
   });
+
+  await run('Wallpaper: preview, apply and leave', async () => {
+    await page(); await scene('appearance');
+    let s = await state();
+    check('Wallpaper opens on Background', s.settings.category === 'wall' && s.settings.zone === 'detail' && s.settings.row === 'bg' && s.focusAction === 'choice.bg.photo', s.settings);
+    const used = () => current.evaluate(() => [...document.querySelectorAll('#sheet .wt.is-used')].map(e => e.getAttribute('data-action').slice(17)));
+    s = await nav('down');
+    check('Down reaches the photos, on the one in use', s.settings.row === 'walls' && s.focusAction === 'wallpaper.choose.' + walls[0].id && s.wallpaperPicker.candidate === walls[0].id && same(await used(), [walls[0].id]) && (await where()).focusCount === 1, s.wallpaperPicker);
+    const before = await stored(), writes = s.writes;
+    await nav('right'); await previewShown(walls[1].id); s = await state();
+    check('Focus previews a photo without saving it', s.wallpaper === walls[0].id && same(await stored(), before) && s.writes === writes && (await photo()).includes(walls[1].id) && same(await used(), [walls[0].id]), s.wallpaperPicker);
+    check('The chip says it is a preview', await chip() === 'Preview. OK to use');
+    check('The preview glass is the new photo’s', (await current.evaluate(() => document.getElementById('matImg').src)).includes(walls[1].id) && (await noLiveFilters()).length === 0);
+    s = await nav('ok');
+    check('OK uses the photo and saves once', s.wallpaper === walls[1].id && s.writes === writes + 1 && (await stored()).wallpaper === walls[1].id && await chip() === 'Saved' && same(await used(), [walls[1].id]), s.wallpaper);
+    await nav('right'); await previewShown(walls[2].id);
+    await nav('back'); await ready(); s = await state();
+    check('Leaving the photos restores the saved one', s.settings.zone === 'rail' && s.wallpaperPicker.shown === walls[1].id && (await photo()).includes(walls[1].id) && s.wallpaper === walls[1].id && s.writes === writes + 1, s.wallpaperPicker);
+    s = await nav('right');
+    check('Coming back starts on the photo in use', s.settings.row === 'walls' && s.wallpaperPicker.candidate === walls[1].id);
+    await nav('right', 'ok');
+    await current.waitForFunction(id => ShoreQA.state().wallpaper === id && ShoreQA.ready(), walls[2].id);
+    s = await state();
+    check('OK before the preview loads still uses that photo', (await stored()).wallpaper === walls[2].id && s.writes === writes + 2 && (await photo()).includes(walls[2].id), s.wallpaper);
+    check('Down moves a row of three', (await nav('down')).wallpaperPicker.candidate === walls[5].id);
+    s = await nav('left', 'left', 'left'); await ready(); s = await state();
+    check('Left at the first column returns to the categories', s.settings.zone === 'rail' && s.wallpaperPicker.shown === walls[2].id && s.wallpaper === walls[2].id && !s.pending, s.settings);
+    await nav('right');
+    s = await nav('down', 'down', 'down', 'down');
+    check('The last photo is reachable', s.wallpaperPicker.candidate === walls[14].id && (await where()).focusCount === 1, s.wallpaperPicker);
+    s = await nav('down'); await ready(); s = await state();
+    check('Down from the last row reaches Change photo', s.settings.row === 'mode' && s.focusAction === 'rotation.fixed' && s.wallpaperPicker.shown === walls[2].id, s.settings);
+    s = await nav('right');
+    check('Right steps the schedule and saves it', s.mode === 'open' && (await stored()).mode === 'open' && s.focusAction === 'rotation.open' && (await text('#sheet .cyc-v')) === 'Each time Home opens', await text('#sheet .cyc-v'));
+    check('It stops at the last schedule', (await nav('right', 'right', 'right', 'right', 'right')).mode === '60');
+    s = await nav('left', 'left', 'left', 'left');
+    check('Left steps back to Never', s.mode === 'fixed' && s.settings.zone === 'detail');
+    check('Left on Never returns to the categories', (await nav('left')).settings.zone === 'rail');
+    await act('choice.bg.light'); await ready(); s = await state();
+    let list = await actions();
+    check('Light hides the photo rows and says why', s.look.bg === 'light' && (await classes()).includes('bg-light') && !list.some(a => a.startsWith('wallpaper.choose.') || a.startsWith('rotation.')) && await shows('#sheet .wall-note') && s.settings.row === 'bg', list);
+    check('Down has nowhere to go', (await nav('down')).settings.row === 'bg');
+    await nav('right'); await ready();
+    check('Right chooses Dark', (await state()).look.bg === 'dark' && (await classes()).includes('bg-dark') && (await stored()).look.bg === 'dark');
+    await nav('left', 'left'); await ready(); s = await state(); list = await actions();
+    check('Photo brings the rows back', s.look.bg === 'photo' && list.includes('wallpaper.choose.' + walls[2].id) && list.includes('rotation.fixed') && !(await shows('#sheet .wall-note')) && (await photo()).includes(walls[2].id), list);
+  });
+
+  await run('Wallpaper: a photo that fails to load or save', async () => {
+    await page(); await scene('appearance'); await nav('down');
+    const bad = walls[1].id, pattern = '**/wallpapers/' + bad + '.jpg';
+    current.__expectedFailures.push('/wallpapers/' + bad + '.jpg');
+    await current.route(pattern, route => route.abort('failed'));
+    await nav('right');
+    await current.waitForFunction(id => ShoreQA.state().wallpaperPicker.failed === id, bad);
+    let s = await state();
+    check('A photo that fails to load keeps the saved one', s.wallpaper === walls[0].id && (await photo()).includes(walls[0].id) && await chip() === 'Couldn’t load the photo' && (await actions()).includes('settings.retry') && !s.pending, s.wallpaperPicker);
+    await current.unroute(pattern);
+    await nav('ok'); await previewShown(bad); s = await state();
+    check('OK tries the preview again', !s.wallpaperPicker.failed && s.wallpaper === walls[0].id && (await photo()).includes(bad) && await chip() === 'Preview. OK to use', s.wallpaperPicker);
+    await failWrites(true);
+    s = await nav('ok');
+    check('A failed save keeps the saved photo and says so', s.wallpaper === walls[0].id && s.failedWrites === 1 && s.wallpaperPicker.failed === bad && (await stored()).wallpaper === walls[0].id && (await photo()).includes(walls[0].id) && await chip() === 'Couldn’t save. OK to try again', s.wallpaperPicker);
+    await failWrites(false);
+    await act('settings.retry'); await ready(); s = await state();
+    check('Try again saves it once storage works', s.wallpaper === bad && (await stored()).wallpaper === bad && !s.wallpaperPicker.failed && await chip() === 'Saved' && (await photo()).includes(bad), s.wallpaperPicker);
+  });
+
+  await run('Wallpaper rotation', async () => {
+    await page({ minuteMs: 400, seed: baseline({ mode: '5' }) });
+    check('The timer runs on the photo Home', (await state()).rotation.active && (await state()).wallpaper === walls[0].id, (await state()).rotation);
+    await current.waitForFunction(id => ShoreQA.state().wallpaper === id && ShoreQA.ready(), walls[1].id);
+    check('The photo changes after the chosen time', (await stored()).wallpaper === walls[1].id && (await photo()).includes(walls[1].id));
+    await scene('settings');
+    check('It rests while Settings is open', !(await state()).rotation.active);
+    await closePage();
+
+    await page({ seed: baseline({ mode: 'open' }) });
+    await hide(true); await hide(false);
+    await current.waitForFunction(id => ShoreQA.state().wallpaper === id && ShoreQA.ready(), walls[2].id);
+    check('Coming back to Home advances the photo once', (await stored()).wallpaper === walls[2].id);
+    await current.evaluate(() => window.dispatchEvent(new Event('focus'))); await ready();
+    check('Window focus alone does not', (await state()).wallpaper === walls[2].id);
+    await scene('settings'); await hide(true); await hide(false); await ready();
+    check('Nor does a return while Settings is open', (await state()).wallpaper === walls[2].id && (await state()).view === 'settings');
+    await closePage();
+
+    await page({ seed: baseline({ mode: '5', look: { bg: 'dark' } }) });
+    check('A plain Home does not rotate', !(await state()).rotation.active);
+    await nav('0');
+    await current.waitForFunction(() => ShoreQA.state().rotation.active);
+    check('Picture mode does', (await state()).picture);
+  });
+
+  await run('Settings: Home apps', async () => {
+    await page(); await scene('editor'); await loaded();
+    let s = await state();
+    check('Home apps opens on the first Home app', s.settings.category === 'home' && s.settings.zone === 'detail' && s.settings.editor.index === 0 && s.settings.editor.item === 'netflix' && s.focusAction === 'editor.move.netflix', s.settings);
+    check('The preview takes no input of its own', !(await actions()).some(a => a.startsWith('home.app.') || a.startsWith('util.')) && (await where()).focusCount === 1);
+    s = await nav('right');
+    check('Right reaches Remove', s.settings.editor.remove && s.focusAction === 'editor.remove.netflix' && (await where()).focusCount === 1, s.settings.editor);
+    s = await nav('ok');
+    check('OK removes the app from Home', same(s.home, ['youtube', 'primevideo', 'disneyplus']) && s.toast.text === 'Removed Netflix from Home' && same((await stored()).home, s.home) && s.view === 'settings', s.toast);
+    s = await nav('down', 'down', 'down');
+    check('The removed app heads the other apps', s.settings.editor.item === 'netflix' && s.focusAction === 'editor.add.netflix' && !s.settings.editor.remove, s.settings.editor);
+    check('Right does nothing on an app that is not on Home', !(await nav('right')).settings.editor.remove);
+    s = await nav('ok');
+    check('OK adds it back where it was', same(s.home, PRIMARY) && s.toast.text === 'Added Netflix to Home' && same((await stored()).home, PRIMARY), s.home);
+    check('Focus moves on to the next app', s.settings.editor.index === 4 && s.settings.editor.item === APP_LIST[0] && s.focusAction === 'editor.add.' + APP_LIST[0], s.settings.editor);
+    s = await nav('ok');
+    check('Adding again appends', s.home.length === 5 && s.home[4] === APP_LIST[0]);
+    s = await nav('up', 'up', 'up', 'up', 'up', 'up', 'ok');
+    const writes = s.writes;
+    check('OK on a Home app lifts it', !!s.draft && s.draft.id === 'netflix' && s.settings.editor.index === 0, s.draft);
+    s = await nav('down', 'down');
+    check('Down carries it without saving', same(s.draft.order.slice(0, 3), ['youtube', 'primevideo', 'netflix']) && s.settings.editor.index === 2 && s.home[0] === 'netflix' && s.writes === writes, s.draft);
+    check('Left, Right and paging wait during a move', !!(await nav('left', 'right', 'pagedown')).draft && (await state()).settings.zone === 'detail');
+    s = await nav('ok');
+    check('OK saves the order', !s.draft && same(s.home.slice(0, 3), ['youtube', 'primevideo', 'netflix']) && s.toast.text === 'Home order saved' && s.settings.editor.index === 2 && same((await stored()).home, s.home) && s.writes === writes + 1, s.home);
+    s = await nav('ok', 'up', 'back');
+    check('Back cancels a move', !s.draft && s.home[2] === 'netflix' && s.settings.zone === 'detail' && s.settings.editor.index === 2 && s.writes === writes + 1, s.settings);
+    check('Channel Down and Up page five rows', (await nav('pagedown')).settings.editor.index === 7 && (await nav('pageup')).settings.editor.index === 2);
+    s = await nav('pagedown', 'pagedown', 'pagedown', 'pagedown'); await rest();
+    const inView = await current.evaluate(() => { const w = document.querySelector('#sheet .edwin').getBoundingClientRect(), f = document.querySelector('#sheet .hr.is-focus').getBoundingClientRect(); return f.top >= w.top - 4 && f.bottom <= w.bottom + 4; });
+    check('The list scrolls to its last app', s.settings.editor.index === 13 && s.settings.editor.top > 0 && inView && (await where()).focusCount === 1, s.settings.editor);
+    check('Left returns to the categories', (await nav('left')).settings.zone === 'rail');
+    await closePage();
+
+    await page({ seed: baseline({ dock: ['netflix'] }) }); await scene('editor'); await loaded();
+    check('A single app cannot be lifted', !(await nav('ok')).draft);
+    s = await nav('right', 'ok');
+    check('...nor removed', same(s.home, ['netflix']) && s.toast.text === LAST && s.toast.warn, s.toast);
+    await closePage();
+
+    await page({ seed: baseline({ dock: NINE, appRecords: RECORDS }) }); await scene('editor'); await loaded();
+    s = await nav('pagedown', 'pagedown');
+    check('Nine Home apps come first', s.settings.editor.index === 10 && !NINE.includes(s.settings.editor.item), s.settings.editor);
+    s = await nav('ok');
+    check('A tenth app is refused', s.home.length === 9 && s.toast.text === FULL && s.toast.warn && s.settings.editor.index === 10, s.toast);
+    await closePage();
+
+    await page({ catalogFailure: true }); await scene('editor'); await loaded();
+    s = await nav('pagedown');
+    check('A failed read keeps Home editable and offers Try again', s.settings.editor.item === '@retry' && s.focusAction === 'editor.retry' && s.settings.editor.index === 4, s.settings.editor);
+    await tv({ catalogFailure: false });
+    await nav('ok'); await loaded(); s = await state();
+    check('Try again lists the other apps', s.catalog.ids.length === 14 && same(await lastOptions(), { fresh: true }) && (await actions()).includes('editor.add.' + APP_LIST[0]) && (await where()).focusCount === 1, s.catalog);
+  });
+
+  await run('Launch failures and TV screens', async () => {
+    await page();
+    await tv({ launchFailure: true });
+    await nav('right'); await nav('ok'); await answered(1);
+    let s = await state();
+    check('A refused launch explains itself', s.view === 'message' && s.message.title === 'Couldn’t open YouTube' && s.message.line === 'The TV could not open this screen.' && s.message.note === 'App unavailable for QA' && same(s.message.buttons, ['retry', 'close']) && !s.launching, s.message);
+    check('The dialog has one focus, on Try again', s.focusAction === 'message.retry' && (await where()).focusCount === 1 && (await classes()).includes('ov-message'));
+    check('The last app is not changed by a refusal', s.lastApp === 'netflix' && (await stored()).lastApp === 'netflix');
+    check('Right reaches Close and stops', (await nav('right', 'right')).focusAction === 'message.close');
+    s = await nav('ok');
+    check('Close returns to Home', s.view === 'home' && s.selected === 'youtube');
+    await nav('ok'); await answered(2);
+    await tv({ launchFailure: false });
+    s = await nav('ok'); await answered(3);
+    check('Try again opens the app', s.launching === 'Opening YouTube' && same(await launches(), ['youtube.leanback.v4', 'youtube.leanback.v4', 'youtube.leanback.v4']) && (await stored()).lastApp === 'youtube', s.launching);
+    await current.waitForFunction(() => !ShoreQA.state().launching);
+    await tv({ launchFailure: true });
+    await nav('green'); await answered(4); s = await state();
+    check('Live TV reports its own failure', s.message.title === 'Couldn’t switch to Live TV' && same(s.message.buttons, ['retry', 'close']), s.message);
+    check('Back closes the dialog', (await nav('back')).view === 'home');
+    await tv({ launchFailure: false });
+    await scene('settings'); await act('settings.group.tv'); await nav('right');
+    s = await nav('ok'); await answered(5);
+    check('LG Home opens without the launch screen', !s.launching && (await launches())[4] === 'com.webos.app.home' && (await state()).view === 'settings', s.launching);
+    s = await nav('down', 'ok'); await answered(6);
+    check('TV settings opens the LG settings', !s.launching && (await launches())[5] === 'com.palm.app.settings');
+    await tv({ launchFailure: true });
+    await nav('ok'); await answered(7); s = await state();
+    check('A refused TV screen reports it', s.view === 'message' && s.message.title === 'Couldn’t open TV settings' && s.base === 'settings', s.message);
+    await closePage();
+
+    const seed = baseline({ dock: PRIMARY.concat([GONE]), lastApp: GONE, appRecords: [{ id: GONE, appId: GONE, name: 'Old App', brand: '', icon: '' }] });
+    await page({ seed });
+    await tv({ launchFailure: true });
+    await nav('ok'); await answered(1); s = await state();
+    check('Before the TV lists its apps, a failure offers no removal', s.message.title === 'Couldn’t open Old App' && same(s.message.buttons, ['retry', 'close']), s.message);
+    await nav('back'); await allApps(); await nav('back');
+    await nav('ok'); await answered(2); s = await state();
+    check('An app the TV no longer has can be removed', same(s.message.buttons, ['retry', 'remove', 'close']), s.message);
+    s = await nav('right', 'ok');
+    check('Remove from Home takes it off', same(s.home, PRIMARY) && s.toast.text === 'Removed Old App from Home' && s.view === 'home' && (await where()).focusCount === 1, s.home);
+    await nav('ok'); await answered(3); s = await state();
+    check('An installed app that fails is not offered for removal', same(s.message.buttons, ['retry', 'close']), s.message);
+    await closePage();
+
+    await page({ mock: false });
+    s = await nav('ok');
+    check('The web preview says it cannot control the TV', s.view === 'message' && s.message.line === 'Open CleanFrame on the TV to use this control.' && s.message.note === 'The web preview cannot control the TV.', s.message);
+    await nav('back'); await scene('apps'); await loaded();
+    check('...and All apps says the same', await text('#sheet .aa-state h2') === 'Couldn’t read the TV’s apps' && (await state()).catalog.error === 'Open CleanFrame on the TV to use this control.', (await state()).catalog);
+  });
+
+  await run('Picture mode', async () => {
+    await page();
+    let s = await nav('0'); await ready();
+    check('0 clears Home to the photo', s.picture && s.view === 'picture' && (await classes()).includes('at-picture') && (await where()).focusCount === 0 && !(await shows('#dock')) && !(await shows('#utils')), s.view);
+    check('It names the photo and keeps a clock', await text('#placard .placard-name') === walls[0].name && await shows('#caption .clock') && (await noLiveFilters()).length === 0);
+    await nav('right'); await ready(); s = await state();
+    check('Right changes the photo and saves it', s.picture && s.wallpaper === walls[1].id && (await stored()).wallpaper === walls[1].id && await text('#placard .placard-name') === walls[1].name && (await photo()).includes(walls[1].id), s.wallpaper);
+    await nav('left'); await ready(); await nav('left'); await ready();
+    check('Left goes back, round to the last photo', (await state()).wallpaper === walls[walls.length - 1].id && (await state()).picture);
+    s = await nav('down');
+    check('Any other key returns to Home', !s.picture && s.view === 'home' && s.selected === 'netflix' && !(await classes()).includes('at-picture') && (await where()).focusCount === 1, s.view);
+    await scene('settings'); await act('settings.group.picture'); await nav('right');
+    s = await nav('ok'); await ready();
+    check('Settings can start it', s.picture && s.base === 'picture');
+    check('...and a key then returns to Home', (await nav('back')).view === 'home');
+    await scene('settings'); await act('settings.group.picture'); await nav('right', 'down');
+    s = await nav('right');
+    check('The idle time is saved, and waits while Settings is open', s.idle === '5' && (await stored()).idle === '5' && !s.idleTimer.armed, s.idleTimer);
+    s = await nav('back', 'back');
+    check('It counts once Home is back', s.view === 'home' && s.idleTimer.armed && s.idleTimer.running, s.idleTimer);
+    await closePage();
+
+    await page({ seed: baseline({ look: { bg: 'dark' } }) });
+    check('A dark Home shows no photo', (await classes()).includes('bg-dark') && !(await shows('#photo')));
+    await nav('0'); await ready();
+    await current.waitForFunction(() => { const p = document.getElementById('photo'); return p.complete && p.naturalWidth > 0; });
+    check('Picture mode still shows the photo', await shows('#photo') && (await photo()).includes(walls[0].id) && (await state()).look.bg === 'dark');
+    await nav('ok');
+    check('Home returns to the dark background', !(await shows('#photo')) && (await classes()).includes('bg-dark') && (await where()).focusCount === 1);
+    await closePage();
+
+    await page({ minuteMs: 200, seed: baseline({ idle: '5' }) });
+    await current.waitForFunction(() => ShoreQA.state().picture);
+    await current.keyboard.press('ArrowDown');
+    s = await state();
+    check('Picture mode starts by itself, and a key only wakes it', !s.picture && s.selected === 'netflix' && s.view === 'home', s.view);
+    for (let i = 0; i < 4; i++) { await current.waitForTimeout(300); await current.keyboard.press(i % 2 ? 'ArrowLeft' : 'ArrowRight'); }
+    check('Using the remote keeps Home open', !(await state()).picture);
+    await current.waitForFunction(() => ShoreQA.state().picture);
+    await hide(true);
+    s = await state();
+    check('Hiding CleanFrame ends Picture mode', !s.picture && !s.idleTimer.armed, s.idleTimer);
+    await hide(false);
+    check('Home is back with focus', (await state()).view === 'home' && (await where()).focusCount === 1);
+  });
+
+  await run('Remote keys: hold, release and repeat', async () => {
+    await page({ holdMs: 4000, launchMs: 4000 });
+    check('OK on an app is taken on key-down', await key(13) === true);
+    check('...but waits for the release', !(await state()).launching && (await launches()).length === 0);
+    await key(13, 'keyup'); await answered(1);
+    check('Releasing OK opens the app', (await state()).launching === 'Opening Netflix' && same(await launches(), ['netflix']));
+    await tap(461);
+    check('The webOS Back key dismisses the launch screen', !(await state()).launching);
+    await tap(50); await answered(2);
+    check('A number key opens its app', (await launches())[1] === 'youtube.leanback.v4');
+    await tap(27);
+    await tap(99); await answered(3);
+    check('So does the number pad', (await launches())[2] === 'amazon');
+    await closePage();
+
+    await page({ holdMs: 120, launchMs: 4000 });
+    await key(13); await current.waitForFunction(() => ShoreQA.state().view === 'menu');
+    await key(13, 'keydown', { repeat: true }); await key(13, 'keyup');
+    let s = await state();
+    check('Holding OK opens the menu, and the release does nothing more', s.view === 'menu' && s.menu.target === 'netflix' && s.menu.index === 0 && !s.launching && (await launches()).length === 0, s.menu);
+    await key(13);
+    check('OK in the menu acts on key-down', (await state()).launching === 'Opening Netflix');
+    await key(13, 'keyup'); await answered(1); await tap(27);
+    await key(403); await key(403, 'keydown', { repeat: true }); await key(403, 'keyup');
+    check('Red opens All apps', (await state()).view === 'apps');
+    await tap(8);
+    check('Backspace is Back', (await state()).view === 'home');
+    await tap(406); await tap(39);
+    check('Blue opens Settings and Right enters', (await state()).settings.zone === 'detail');
+    await key(27); await key(27, 'keydown', { repeat: true }); await key(27);
+    s = await state();
+    check('A held Back steps once', s.view === 'settings' && s.settings.zone === 'rail', s.settings);
+    await key(27, 'keyup');
+    await key(40); await key(40, 'keydown', { repeat: true }); await key(40, 'keydown', { repeat: true }); await key(40, 'keyup');
+    check('A held arrow repeats', (await state()).settings.category === 'clock');
+    await key(13);
+    check('OK elsewhere acts on key-down', (await state()).settings.zone === 'detail');
+    await key(13, 'keyup');
+    check('Tab is swallowed', await key(9) === true && (await where()).focusCount === 1);
+    check('Other keys are left alone', await key(65) === false);
+    s = await state();
+    check('Modifier chords are left to the browser', await key(40, 'keydown', { ctrlKey: true }) === false && same((await state()).settings, s.settings));
+    await tap(404); await tap(405);
+    check('Colour keys do nothing outside Home', (await state()).view === 'settings' && (await launches()).length === 1);
+    await tap(27); await tap(27);
+    await tap(405);
+    check('Yellow opens Home apps from Home', (await state()).settings.category === 'home');
+    await tap(27); await tap(27);
+    await tap(404); await answered(2);
+    check('Green switches to Live TV', (await launches())[1] === LIVETV);
+  });
+
+  await run('Pointer: hover, click, wheel and long press', async () => {
+    await page({ holdMs: 150, launchMs: 4000 });
+    let [x, y] = await centre('home.app.primevideo');
+    await current.mouse.move(x, y);
+    check('Moving the pointer moves focus', (await state()).selected === 'primevideo' && (await where()).focusCount === 1);
+    [x, y] = await centre('util.apps'); await current.mouse.move(x, y);
+    check('...onto the controls too', (await state()).focusAction === 'util.apps' && (await where()).focusCount === 1);
+    await current.mouse.click(x, y); await loaded();
+    check('A click opens the control', (await state()).view === 'apps');
+    [x, y] = await centre('apps.open.' + EXTRA2); await current.mouse.move(x, y);
+    check('Hover focuses a tile', (await state()).focusAction === 'apps.open.' + EXTRA2);
+    await current.mouse.click(x, y, { button: 'right' });
+    let s = await state();
+    check('The secondary button opens its menu', s.view === 'menu' && s.menu.target === EXTRA2 && !s.launching, s.menu);
+    await current.mouse.click(30, 30);
+    check('A click outside closes the menu', (await state()).view === 'apps');
+    [x, y] = await centre('apps.open.' + EXTRA2); await current.mouse.click(x, y); await answered(1);
+    check('A click opens the app', (await state()).launching === 'Opening Morning News' && same(await launches(), [EXTRA2]));
+    await current.mouse.click(960, 540);
+    check('A click dismisses the launch screen', !(await state()).launching && (await state()).view === 'apps' && (await launches()).length === 1);
+    await nav('back');
+    [x, y] = await centre('home.app.youtube'); await current.mouse.move(x, y); await current.mouse.down();
+    await current.waitForFunction(() => ShoreQA.state().view === 'menu');
+    await current.mouse.up(); await rest();
+    s = await state();
+    check('A long press opens the menu, and the release does not launch', s.view === 'menu' && s.menu.target === 'youtube' && !s.launching && (await launches()).length === 1, s.menu);
+    [x, y] = await centre('menu.remove'); await current.mouse.move(x, y);
+    check('Hover moves through the menu', (await state()).menu.index === 2 && (await where()).focusCount === 1);
+    await current.mouse.click(x, y);
+    s = await state();
+    check('A click runs the item', same(s.home, ['netflix', 'primevideo', 'disneyplus']) && s.view === 'home', s.home);
+    await current.mouse.move(960, 330);
+    const stepped = await current.evaluate(() => {
+      const stage = document.getElementById('stage'), wheel = () => stage.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+      const from = ShoreQA.state().selected; wheel(); wheel();
+      return [from, ShoreQA.state().selected];
+    });
+    check('The wheel steps along the dock, one app at a time', same(stepped, ['primevideo', 'disneyplus']), stepped);
+    await current.waitForTimeout(200); await current.mouse.wheel(0, -100);
+    check('...and back', (await state()).selected === 'primevideo');
+    [x, y] = await centre('util.inputs'); await current.mouse.click(x, y); await loaded();
+    [x, y] = await centre('inputs.open.' + HDMI2); await current.mouse.move(x, y);
+    check('Hover moves through Inputs', (await state()).inputs.index === 2 && (await where()).focusCount === 1);
+    await current.mouse.click(60, 1000);
+    check('A click outside closes Inputs', (await state()).view === 'home');
+    await scene('settings');
+    [x, y] = await centre('settings.group.layout'); await current.mouse.click(x, y);
+    [x, y] = await centre('choice.layout.list'); await current.mouse.click(x, y); await ready();
+    s = await state();
+    check('Clicks work through Settings', s.look.layout === 'list' && s.settings.row === 'layout' && s.settings.zone === 'detail' && (await where()).focusCount === 1, s.settings);
+    await current.waitForTimeout(200); await current.mouse.move(960, 330); await current.mouse.wheel(0, 100);
+    await scene('home'); await current.mouse.move(960, 330);
+    const from = (await state()).selected;
+    await current.waitForTimeout(200); await current.mouse.wheel(0, 100);
+    check('The wheel steps down the list', (await state()).selected !== from);
+    await nav('0'); await current.mouse.click(700, 500);
+    check('A click leaves Picture mode', !(await state()).picture);
+    await nav('0'); await current.waitForTimeout(650); await current.mouse.move(820, 620);
+    check('So does moving the pointer', !(await state()).picture && (await where()).focusCount === 1);
+  });
+
+  await run('Storage failure', async () => {
+    await page({ launchMs: 4000 });
+    await failWrites(true);
+    let s = await nav('hold', 'down', 'down', 'ok');
+    check('A failed save changes nothing and says so', same(s.home, PRIMARY) && s.toast.warn && s.toast.text === UNSAVED && s.failedWrites === 1 && s.storageOk === false && same((await stored()).home, PRIMARY), s.toast);
+    s = await nav('hold', 'down', 'ok', 'right', 'ok');
+    check('A failed move keeps the saved order', same(s.home, PRIMARY) && !s.draft && s.toast.text === UNSAVED, s.home);
+    await nav('right'); s = await nav('ok'); await answered(1);
+    check('An app still opens when its place cannot be saved', s.launching === 'Opening YouTube' && (await stored()).lastApp === 'netflix');
+    await nav('back');
+    await nav('up', 'ok'); await loaded();
+    s = await nav('down', 'hold', 'down', 'down', 'ok', 'right', 'ok');
+    check('A failed rename keeps the TV name', !s.inputNames[HDMI1] && s.toast.text === UNSAVED && s.view === 'inputs', s.toast);
+    await scene('settings'); await act('settings.group.layout'); await nav('right');
+    await nav('right'); await current.waitForFunction(() => ShoreQA.state().lookError);
+    s = await state();
+    check('A look that cannot be saved is not applied', s.look.layout === 'dock' && s.lookError.type === 'save' && s.lookError.row === 'layout' && (await classes()).includes('l-dock') && await chip() === 'Couldn’t save. OK to try again' && (await actions()).includes('settings.retry'), s.lookError);
+    await failWrites(false);
+    await nav('ok'); await ready(); s = await state();
+    check('OK tries again', s.look.layout === 'list' && !s.lookError && (await stored()).look.layout === 'list' && s.storageOk && await chip() === 'Saved', s.look);
+    await act('settings.group.clock'); await nav('right', 'down');
+    await failWrites(true);
+    s = await nav('ok');
+    check('A failed option stays as it was', s.date === 'off' && s.lookError.row === 'date' && !(await shows('#caption .clock-date')) && await chip() === 'Couldn’t save. OK to try again', s.lookError);
+    await failWrites(false);
+    s = await nav('ok');
+    check('...and saves on the next try', s.date === 'on' && !s.lookError && (await stored()).date === 'on');
+  });
+
+  await run('Rendering: one focus, no live blur, any size', async () => {
+    await page();
+    for (const name of ['home', 'inputs', 'apps', 'settings', 'appearance', 'editor']) {
+      await scene(name); await loaded(); await ready();
+      const w = await where(), filters = await noLiveFilters();
+      check(name + ' has one focus and no live blur', w.focusCount === 1 && !!w.focusAction && filters.length === 0, { w, filters });
+    }
+    await scene('home');
+    check('Focus is announced', await text('#focusStatus') === 'Netflix' && (await nav('right'), await text('#focusStatus')) === 'YouTube');
+    await nav('hold');
+    check('The menu has one focus and no live blur', (await where()).focusCount === 1 && (await noLiveFilters()).length === 0 && await text('#focusStatus') === 'Open');
+    await scene('home');
+    const looks = [{ layout: 'list' }, { bg: 'light' }, { bg: 'dark', focus: 'type' }, { apps: 'icons', controls: 'icons' }, { layout: 'dock', bg: 'photo', material: 'tint' }, { apps: 'text', controls: 'text', focus: 'glass', material: 'frost' }];
+    for (const patch of looks) {
+      await look(patch);
+      const s = await state(), cls = await classes(), w = await where();
+      const want = ['bg-' + s.look.bg, 'l-' + s.look.layout, 'a-' + s.look.apps, 'u-' + s.look.controls, 'f-' + s.look.focus, 'm-' + (s.look.bg === 'photo' ? s.look.material : 'none')];
+      check(JSON.stringify(patch) + ' renders with one focus', Object.keys(patch).every(k => s.look[k] === patch[k]) && want.every(c => cls.includes(c)) && w.focusCount === 1 && (await noLiveFilters()).length === 0, { cls, w });
+      await nav('up', 'right');
+      check(JSON.stringify(patch) + ' keeps the controls reachable', (await where()).focusCount === 1 && (await state()).focusAction.startsWith('util.'));
+      await scene('home');
+    }
+    await look({ layout: 'dock', apps: 'both', controls: 'both', material: 'soft' }); await nav('up'); await rest();
+    let reg = await registration();
+    check('The dock and control glass sit on the photo', reg.length === 2 && registered(reg), reg);
+    await current.setViewportSize({ width: 1280, height: 720 });
+    await current.waitForFunction(() => Math.abs(document.getElementById('stage').getBoundingClientRect().width - 1280) < 1);
+    const box = await current.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+    reg = await registration();
+    check('The stage scales to a 720p screen', same(box, [0, 0, 1280, 720]) && registered(reg) && (await where()).focusCount === 1, box);
+    await current.setViewportSize({ width: 1600, height: 1200 });
+    await current.waitForFunction(() => Math.abs(document.getElementById('stage').getBoundingClientRect().width - 1600) < 1);
+    const tall = await current.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); });
+    check('...and is centred on another shape', same(tall, [0, 150, 1600, 900]), tall);
+  });
+
+  // Light text against the brightest tenth of the pixels behind it. Text shadows are left out.
+  await run('Legibility: light text on every photo', async () => {
+    await page({ seed: baseline({ date: 'on' }) });
+    const calc = await preview.browser.newPage();
+    await current.addStyleTag({ content: '#stage *{transition:none!important;animation:none!important}' });
+    const frames = () => current.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    // One small capture per area of the screen, with the text hidden.
+    const measure = async selector => {
+      await frames();
+      const areas = await current.evaluate(sel => {
+        const areas = {};
+        for (const e of document.querySelectorAll(sel)) {
+          if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
+          const r = e.getBoundingClientRect(), ink = getComputedStyle(e).color.match(/[\d.]+/g).map(Number), area = e.closest('.caption,.ctl,.dock,.ph-list,.placard').className;
+          let alpha = 1; for (let n = e; n && n.id !== 'stage'; n = n.parentElement) alpha *= +getComputedStyle(n).opacity;
+          (areas[area] = areas[area] || []).push({ text: e.textContent, x: Math.floor(r.left), y: Math.floor(r.top), right: Math.ceil(r.right), bottom: Math.ceil(r.bottom), ink, alpha });
+        }
+        return Object.values(areas);
+      }, selector);
+      const hidden = await current.addStyleTag({ content: selector + '{visibility:hidden!important}' }), result = [];
+      for (const marks of areas) {
+        const x = Math.max(0, Math.min(...marks.map(m => m.x))), y = Math.max(0, Math.min(...marks.map(m => m.y)));
+        const clip = { x, y, width: Math.min(1920, Math.max(...marks.map(m => m.right))) - x, height: Math.min(1080, Math.max(...marks.map(m => m.bottom))) - y };
+        const png = (await current.screenshot({ clip })).toString('base64');
+        result.push(...await calc.evaluate(async ([png, marks, x, y]) => {
+          const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+          const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+          const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+          const linear = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+          const luminance = (r, g, b) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+          return marks.map(m => {
+            const d = context.getImageData(m.x - x, m.y - y, m.right - m.x, m.bottom - m.y).data, all = [];
+            for (let i = 0; i < d.length; i += 4) all.push(luminance(d[i], d[i + 1], d[i + 2]));
+            all.sort((a, b) => a - b);
+            const behind = all[Math.floor(all.length * .9)], seen = m.alpha * luminance(...m.ink) + (1 - m.alpha) * behind;
+            return { text: m.text, ratio: +((seen + .05) / (behind + .05)).toFixed(2) };
+          });
+        }, [png, marks, x, y]));
+      }
+      await hidden.evaluate(e => e.remove());
+      return result;
+    };
+    const HOME = '.cbtn-label,#caption .clock,#caption .clock-date,.tile-name,.ph-name';
+    for (const layout of ['dock', 'list']) for (const material of ['soft', 'frost', 'tint']) {
+      const weak = []; let count = 0;
+      for (const wall of walls) {
+        await look({ bg: 'photo', wall: wall.id, layout, material, apps: 'both', controls: 'both', focus: 'type' });
+        const resting = await measure(HOME);
+        await look({ focus: 'glass' });
+        const focused = await measure('.tile.is-focus .tile-name,.ph-row.is-focus .ph-name');
+        count += resting.length + focused.length;
+        for (const m of resting.concat(focused)) if (!(m.ratio >= 3)) weak.push([wall.id, m.text, m.ratio]);
+      }
+      check(layout + ', ' + material + ': Home text reaches 3:1 on every photo', count === walls.length * 10 && weak.length === 0, { count, weak });
+    }
+    const weak = []; let count = 0;
+    for (const wall of walls) {
+      await look({ wall: wall.id, layout: 'dock', material: 'soft' }); await scene('picture');
+      const marks = await measure('#caption .clock,#caption .clock-date,.placard-name');
+      count += marks.length;
+      for (const m of marks) if (!(m.ratio >= 3)) weak.push([wall.id, m.text, m.ratio]);
+      await scene('home');
+    }
+    check('Picture mode text reaches 3:1 on every photo', count === walls.length * 3 && weak.length === 0, { count, weak });
+    await calc.close();
+  });
+
+  await run('Hidden and relaunched', async () => {
+    await page({ launchMs: 6000 });
+    await nav('ok'); await answered(1);
+    check('The launch screen is up', (await state()).launching === 'Opening Netflix');
+    await hide(true);
+    check('Hiding CleanFrame ends the launch screen', !(await state()).launching);
+    await hide(false);
+    check('It returns to Home with focus', (await state()).view === 'home' && (await where()).focusCount === 1 && (await state()).selected === 'netflix');
+    await scene('settings'); await act('settings.group.style'); await nav('right');
+    await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+    check('The Home button returns to Home from Settings', (await state()).view === 'home' && (await where()).focusAction === 'home.app.netflix');
+    await nav('up', 'ok'); await loaded(); await nav('hold');
+    await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+    check('...and closes anything open over it', (await state()).view === 'home' && !(await shows('#overlays .ov')));
+    await nav('up');
+    await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+    check('On Home it changes nothing', (await state()).focusAction === 'util.inputs');
+    await nav('down', 'hold', 'down', 'ok');
+    check('A move is under way', !!(await state()).draft);
+    await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+    check('The Home button cancels a move', !(await state()).draft && same((await state()).home, PRIMARY));
+  });
+
+  await run('A typeface that fails to load', async () => {
+    await page();
+    const other = (await state()).fonts.available.find(f => f !== 'manrope');
+    check('The preview offers another typeface', !!other, (await state()).fonts);
+    current.__expectedFailures.push('/fonts/');
+    await current.route('**/fonts/**', route => route.abort('failed'));
+    await scene('settings'); await act('settings.group.style'); await nav('right');
+    await nav('right'); await current.waitForFunction(() => ShoreQA.state().lookError);
+    let s = await state();
+    check('A typeface that cannot load is not applied', s.look.font === 'manrope' && s.shown.font === 'manrope' && s.lookError.type === 'font' && await chip() === 'Typeface unavailable' && (await stored()).look.font === 'manrope' && (await actions()).includes('settings.retry'), s.lookError);
+    await current.unroute('**/fonts/**');
+    await act('settings.retry'); await ready(); s = await state();
+    check('Try again applies it once it loads', s.look.font === other && !s.lookError && (await stored()).look.font === other && await chip() === 'Saved', s.fonts);
+    await closePage();
+
+    await page({ seed: baseline({ look: { font: other } }) });
+    check('A saved typeface loads at start', (await state()).look.font === other && (await state()).fonts.loaded.includes(other));
+  });
+
   section = 'Run integrity';
   report.sourceAfter = hashes();
   check('No unexpected browser/resource failures', report.pageErrors.length === 0, report.pageErrors);

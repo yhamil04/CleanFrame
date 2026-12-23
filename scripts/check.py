@@ -6,7 +6,7 @@ import re
 root = Path(__file__).resolve().parents[1]
 app = root / 'app'
 assert all((app / name).is_file() for name in ['main.js', 'style.css'])
-for reference in ['assets/wallpapers/catalog.js', 'assets/adaptive-ink.js', 'assets/font-catalog.js']:
+for reference in ['assets/wallpapers/catalog.js', 'assets/font-catalog.js']:
     assert (app / reference).is_file(), 'Missing runtime catalogue: ' + reference
 for filename in ['index.html']:
     source = (app / filename).read_text()

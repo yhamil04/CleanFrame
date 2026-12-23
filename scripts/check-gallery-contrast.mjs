@@ -28,7 +28,7 @@ try {
     const rows = await page.evaluate(layout => {
       const result = [], dock = document.querySelector('#dock').getBoundingClientRect();
       for (const row of document.querySelectorAll(layout === 'list' ? '.ph-row' : '#dock .tile')) {
-        const el = row.querySelector(layout === 'list' ? '.ph-name' : '.label-ink'); if (!el) continue;
+        const el = row.querySelector(layout === 'list' ? '.ph-name' : '.tile-name'); if (!el) continue;
         const b = row.getBoundingClientRect(), r = el.getBoundingClientRect(), style = getComputedStyle(el);
         if (!r.width || !r.height || style.visibility === 'hidden') continue;
         const context = layout === 'list' ? b.y < 219 || b.y > 733 : b.x < dock.x + 16 || b.right > dock.right - 16;
@@ -40,7 +40,7 @@ try {
     }, layout);
     const key = [font, wall, layout, material, end ? 'end' : 'start'].join('-');
     await page.screenshot({ path: out + key + '-actual.png' });
-    const target = layout === 'list' ? '#stage .ph-name' : '#dock .label-ink';
+    const target = layout === 'list' ? '#stage .ph-name' : '#dock .tile-name';
     const hidden = await page.addStyleTag({ content: target + '{visibility:hidden!important}' });
     await page.screenshot({ path: out + key + '-background.png' }); await hidden.evaluate(e => e.remove());
     await page.addStyleTag({ content: '#stage{background:#000!important}#stage *{visibility:hidden!important;background:transparent!important;box-shadow:none!important;border-color:transparent!important;text-shadow:none!important;opacity:1!important;transition:none!important;-webkit-mask-image:none!important;mask-image:none!important}' + target + '{visibility:visible!important;color:#fff!important}' });

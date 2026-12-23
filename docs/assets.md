@@ -4,7 +4,7 @@ The app includes all runtime JPEGs, thumbnails, registered material fields, publ
 
 ## Current List and Dock materials
 
-The 0.6 runtime uses fifteen photographs. Each has a background, a thumbnail, a small panel backdrop and four full-stage material JPEGs. The runtime never generates blur or reads photo pixels. Generate selected materials with:
+The runtime uses fifteen photographs. Each has a background, a thumbnail, a small panel backdrop and four full-stage material JPEGs. The runtime never generates blur or reads photo pixels. Generate selected materials with:
 
 ```sh
 node scripts/build-materials.mjs summit,goldcoast,sydney,amber,mint,alpine
@@ -19,7 +19,11 @@ Omit the argument to regenerate every catalogue entry. Output goes to ignored `.
 
 All fields use the centred 1920 x 1080 crop. The small panel backdrop comes from that same Frost field. The six new backgrounds use baseline sRGB JPEG at quality 90 with full chroma; thumbnails use quality 85. Their originals remain unchanged.
 
-`app/assets/wallpapers/catalog.js` stores names and surface parameters; `app/assets/adaptive-ink.js` stores offline colour choices. New photographs need a rendered review of their List, Dock, clock, controls and all three materials before their metadata is accepted. An average image colour alone does not establish readable text.
+`app/assets/wallpapers/catalog.js` stores names and surface parameters. `frostVeil` selects one of five Frost veil steps in `app/style.css` (`--fv`, `fv-2` to `fv-5`); it is a step, not an opacity.
+
+Text on a photo is always light. The scrims behind the clock, the veil under the controls, the Frost veil steps and the dark base of the List focus plate keep it readable, so tune those in `app/style.css` when a photo fails. The aim is 3:1 against the brightest tenth of the pixels behind each text element, on every photo, layout and glass, without counting text shadows. `app/assets/adaptive-ink.js` holds the per-photo ink palettes from 0.6; the app no longer loads it.
+
+New photographs need a rendered review of their List, Dock, clock, controls and all three materials before their metadata is accepted. An average image colour alone does not establish readable text.
 
 ## Icon metrics
 

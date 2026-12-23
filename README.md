@@ -25,16 +25,16 @@ The public preview uses the included Manrope, Geist and Newsreader fonts.
 
 ## What you can change
 
-- Choose a List or Dock layout, with icons, names or both, for apps and Home controls separately.
+- Choose a Dock or List layout, with icons, names or both, for apps and Home controls separately. Settings shows every change on a live preview of Home.
 - Use a photograph, light or dark background, with a 12-hour or 24-hour clock and an optional date (for example "Tue 21 Oct").
-- Adjust typography, focus style and glass materials in Settings.
-- Choose and reorder up to nine Home apps; open other installed apps and the TV's inputs from All apps.
-- Open Live TV, LG Home and TV settings from CleanFrame.
-- Picture mode: LG TVs have no Art Mode, so CleanFrame can show the wallpaper full screen with only a quiet clock. Start it from Settings → Picture, with 0 on Home, or after 5, 15 or 30 minutes idle on Home; any key or pointer movement returns to Home.
-- Give the TV's inputs familiar names (PlayStation, Apple TV, Set-top box and other presets) from All apps → Inputs → Rename.
+- Adjust the typeface, focus highlight and glass in Settings.
+- Choose and reorder up to nine Home apps; open other installed apps and the TV's inputs from All apps. Hold OK on any app to move it, add it to Home or remove it.
+- Switch to Live TV or an HDMI input from Inputs, and open LG Home and TV settings from Settings.
+- Picture mode: LG TVs have no Art Mode, so CleanFrame can show the wallpaper full screen with only a quiet clock. Start it from Settings → Picture mode, with 0 on Home, or after 5, 15 or 30 minutes idle on Home. Left and Right change the photo; any other key or pointer movement returns to Home.
+- Give the TV's inputs familiar names (PlayStation, Apple TV, Set-top box and other presets): hold OK on an input and choose Rename.
 - Screen shift, for OLED care, moves the Home clock, controls and apps by a few pixels every 30 minutes, keeping the glass aligned.
-- Use the Magic Remote pointer, wheel and remote shortcuts: number keys 1–9 open Home apps, the colour keys open All apps, Live TV, Apps on Home and Settings, and Channel Up/Down page through lists.
-- Select from fifteen wallpapers, with optional rotation. Preferences are saved on the TV.
+- Use the Magic Remote pointer, wheel and remote shortcuts: number keys 1–9 open Home apps, the colour keys open All apps, Live TV, Home apps and Settings, and Channel Up/Down page through lists.
+- Select from fifteen wallpapers, changing by themselves on a schedule if you like. Preferences are saved on the TV.
 - Add your own photos as wallpapers with `npm run wallpapers:add -- <folder>`. They stay in the ignored `.local/wallpapers/` and are never committed; see [Your own photos](app/assets/wallpapers/README.md#your-own-photos).
 
 The glass and blur are rendered ahead of time. The TV loads the finished images and uses transforms and opacity for focus feedback.
@@ -83,7 +83,7 @@ npm run check:public
 | `scripts/` | Preview, validation, asset generation and webOS packaging |
 | [webOS](docs/webos.md) / [TV status](docs/tv-status.md) | Installing on an LG TV, limits and the reference TV record |
 | [Development](docs/development.md) / [testing](docs/testing.md) | Runtime map, preferences, checks and device boundaries |
-| [Interaction behaviour](docs/interaction-behaviour.md) | How Home, Settings, All apps and the editor respond to the remote |
+| [Interaction behaviour](docs/interaction-behaviour.md) | How Home, Inputs, All apps and Settings respond to the remote |
 | [Assets](docs/assets.md) / [third-party notices](THIRD_PARTY_NOTICES.md) | Rendering recipes, font separation and asset provenance |
 | [Asset sources](docs/asset-sources.md) | Photo credits and verification of the bundled third-party assets |
 | `.local/`, `dist/` | Ignored private setup (including `.local/webos.json`), generated files and packages |

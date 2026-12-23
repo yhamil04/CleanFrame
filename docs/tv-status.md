@@ -35,6 +35,8 @@ On a TV configured with CleanFrame as the default Home app, the owner confirmed 
 
 ## Not yet confirmed
 
+0.7.0 redesigns Home, Inputs, All apps and Settings and has been checked only in the browser. Nothing in it has been seen on a TV yet. On the reference TV, check: the Dock and List Home with each glass, Hold OK and the app menu, moving an app, the launch screen when an app opens and when a launch is refused, the Inputs list and renaming an input, All apps with the fixed-ID fallback, each Settings category with the live preview, wallpaper preview and apply, Home apps, Picture mode with Left/Right, and how responsive the arrows and the Magic Remote feel. The confirmations above were made on 0.6.x, whose Settings, All apps and Inputs screens 0.7.0 replaces.
+
 Record a result here only after the owner has seen it on the TV. Command success (install or launch returning without error) is not a visible result. Browser checks establish source behaviour; CPU-throttled Chromium timings are not TV benchmarks. Current browser checks are described in [testing](testing.md).
 
 For 0.6.3, check Home Chooser discovery, relaunch from a panel, Back in List and Dock, and how responsive the Magic Remote feels on the physical TV.
