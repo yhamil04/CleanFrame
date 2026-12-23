@@ -8,7 +8,7 @@ Choose the scope before starting: a browser contribution or an installation on t
 
 Use the browser-only prompt in the README. Read `AGENTS.md`, then the development and interaction docs. Run the public-font preview so the result is reproducible on a clean clone. Finish with `npm run check`, relevant browser checks, a screenshot for visual changes and a clear statement of what needs physical TV observation.
 
-The app has List and Dock layouts, fifteen wallpapers and separate appearance settings. `app/main.js` handles interaction; `app/device.js` owns webOS service calls. The existing storage migration keeps older installations usable. The TV engine is Chromium 68, so runtime code stays ES5 and CSS avoids newer features such as flex `gap` and `inset`.
+The app has Dock and List layouts, fifteen wallpapers and separate look settings shown on a live preview of Home. `app/main.js` handles interaction; `app/device.js` owns webOS service calls. The existing storage migration keeps older installations usable. The TV engine is Chromium 68, so runtime code stays ES5 and CSS avoids newer features such as flex `gap` and `inset`.
 
 ## Install on your own LG TV
 

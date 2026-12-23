@@ -125,17 +125,18 @@ try {
   check('Performance inventory includes 23 real-adapter rows', (await call('state')).catalog.ids.length === 23);
   await sample('All Apps grid navigation', ['down', 'down', 'right', 'up', 'up', 'left']);
   await scene('editor');
-  await sample('Apps on Home navigation', ['down', 'down', 'down', 'up', 'up', 'up']);
+  await sample('Home apps navigation', ['down', 'down', 'down', 'up', 'up', 'up']);
   await call('activate', 'editor.move.netflix');
   await sample('Picked-up app movement', ['down', 'up'], 6);
   await call('nav', 'back');
-  await scene('appearance');
-  await sample('Appearance row navigation', ['down', 'down', 'down', 'up', 'up', 'up']);
+  await scene('settings'); await call('activate', 'settings.group.layout'); await call('nav', 'right');
+  await sample('Settings row navigation', ['down', 'down', 'right', 'left', 'up', 'up']);
+  await ready();
   await scene('home');
   await look({ font: 'newsreader', layout: 'list', apps: 'text', controls: 'text' });
   await sample('Newsreader List navigation', ['down', 'down', 'down', 'up', 'up', 'up']);
   await call('nav', 'right');
-  await sample('Newsreader Home controls', ['up', 'up', 'down', 'down']);
+  await sample('Newsreader Home controls', ['right', 'right', 'left', 'left']);
 
   const walls = await page.evaluate(() => CleanFrameWallpapers.map(w => w.id));
   const loadTimes = [];
@@ -166,20 +167,19 @@ try {
   check('Post-GC JS heap has no multi-megabyte growth over photo cycles', a.heapBytes - b.heapBytes < 2 * 1024 * 1024, { before: b.heapBytes, after: a.heapBytes, growth: a.heapBytes - b.heapBytes });
 
   await scene('appearance');
-  // Background's current-photo swatch belongs to Settings, not selector preloading.
+  // Settings shows the photo thumbnails; a full photo and its glass load only for the one in focus.
   await page.waitForLoadState('networkidle');
   const beforeGallery = await page.evaluate(() => performance.getEntriesByType('resource').length);
-  await call('activate', 'background.wallpaper');
-  await page.waitForFunction(() => ShoreQA.where().view === 'wallpaper');
-  const beforePreview = (await call('state')).shown.wall;
   await call('nav', 'down');
-  await page.waitForFunction(previous => !ShoreQA.state().pending && ShoreQA.state().shown.wall !== previous, beforePreview);
+  const beforePreview = (await call('state')).wallpaperPicker.shown;
+  await call('nav', 'down');
+  await page.waitForFunction(previous => { const s = ShoreQA.state(), p = s.wallpaperPicker; return !s.pending && !p.pending && p.shown !== previous; }, beforePreview);
   await page.waitForLoadState('networkidle');
   report.gallery = await page.evaluate(start => ({
     thumbnailsFetched: [...new Set(performance.getEntriesByType('resource').filter(r => /-thumb\./.test(r.name)).map(r => r.name))].length,
     images: document.images.length, nodes: document.querySelectorAll('*').length,
     newPhotoResources: performance.getEntriesByType('resource').slice(start).filter(r => /\/(wallpapers|materials)\//.test(r.name)).map(r => r.name),
-    shown: ShoreQA.state().shown.wall
+    shown: ShoreQA.state().wallpaperPicker.shown
   }), beforeGallery);
   // Small catalogue thumbnails are allowed; full photo/material bundles load on demand.
   check('Photo selector has bounded thumbnails and only the requested full preview bundle', report.gallery.images <= report.memoryAfter.images.elements + walls.length + 2 && report.gallery.newPhotoResources.filter(url => !/-thumb\.jpg$/.test(url)).every(url => url.includes('/' + report.gallery.shown + '.') || url.includes('/' + report.gallery.shown + '-')), report.gallery);

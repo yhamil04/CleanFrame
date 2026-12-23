@@ -5,20 +5,20 @@
   /* ---------- Bundled data ---------- */
   var ASSETS = 'assets/', ICONS = ASSETS + 'icons/', WP = ASSETS + 'wallpapers/';
   var CAP = 9, SCRIM_Y = 560;
-  var DOCK_MODES = { both: { tw: 288, th: 200, pitch: 296 }, text: { tw: 288, th: 104, pitch: 296 }, icons: { tw: 176, th: 144, pitch: 184 } };
-  var GRID_ROW = 240, GRID_COL = 344, COLS = 5;
-  var ED_ROW = 80, ED_SEP = 56, ED_VIEW = 752, STRIP_PITCH = 188;
-  var PH_TOP = 220, PH_PITCH = 128, PH_FULL = 5, PH_HEIGHT = 944;
-  var WALL_VISIBLE = 6, WALL_ROW = 92, WALL_DELAY = 200;
+  var GRID_COLS = 6, GRID_PITCH = 291, GRID_ROW = 208, GRID_HEAD = 40, GRID_GAP = 26, GRID_VIEW = 740;
+  var ED_ROW = 64, ED_HEAD = 38, ED_GAP = 18, ED_VIEW = 786;
+  var PH_X = 68, PH_TOP = 190, PH_PAD = 10, PH_PITCH = 116, PH_VISIBLE = 7, PH_NAME_MAX = 1040;
+  var WALL_COLS = 3, WALL_ROWS = 5, WALL_X = 171, WALL_Y = 102, WALL_DELAY = 200;
+  var IN_VISIBLE = 8, IN_ROW = 88;
   // LG remote: arrows, OK, Back (461), Channel Up/Down (PageUp/PageDown) and the colour keys.
   // Escape and Backspace serve as Back in a browser.
   var KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 27: 'back', 8: 'back', 461: 'back',
     33: 'pageup', 34: 'pagedown', 403: 'red', 404: 'green', 405: 'yellow', 406: 'blue' };
   for (var digit = 0; digit <= 9; digit++) KEYS[48 + digit] = KEYS[96 + digit] = String(digit);
   // Digits and colour keys are Home shortcuts; like OK and Back they act once per press.
-  var SHORTCUT = /^(?:[0-9]|red|green|yellow|blue)$/, PAGE_ITEMS = 5, PAGE_ROWS = 3, ED_PAGE = Math.floor(ED_VIEW / ED_ROW);
+  var SHORTCUT = /^(?:[0-9]|red|green|yellow|blue)$/, PAGE_ITEMS = 5, PAGE_ROWS = 3;
   var WHEEL_MS = 120;
-  var FULL = 'Home holds nine apps. Remove one first.', LAST = 'Home needs one app';
+  var FULL = 'Home holds nine apps. Remove one first.', LAST = 'Home needs at least one app.';
 
   var PRIMARY_APPS = [
     { id: 'netflix', name: 'Netflix', mark: true, appId: 'netflix' },
@@ -28,25 +28,26 @@
   ];
   var PRIMARY = PRIMARY_APPS.map(function (a) { return a.id; }), APPS = PRIMARY_APPS.slice(), ALPHA = [];
   var WALLS = window.CleanFrameWallpapers || [{ id: 'misty', name: 'Misty coast', tone: 'light', ut: { tr: 'mist', br: 'mist' }, frostVeil: .20 }];
-  var ADAPTIVE_INK = window.CleanFrameAdaptiveInk || {};
   WALLS.forEach(function (w) { w.ut = w.ut || { tr: 'light', br: 'light' }; w.frostVeil = w.frostVeil || .12; });
   var MODES = [
-    { id: 'fixed', name: 'Fixed', min: 0 }, { id: 'open', name: 'Each time Home opens', min: 0 },
+    { id: 'fixed', name: 'Never', min: 0 }, { id: 'open', name: 'Each time Home opens', min: 0 },
     { id: '5', name: 'Every 5 minutes', min: 5 }, { id: '15', name: 'Every 15 minutes', min: 15 },
     { id: '60', name: 'Every hour', min: 60 }
   ];
   // Saved options outside the appearance bundle. The first value of each is the default for older preferences.
   var OPTIONS = { clock: ['12', '24'], date: ['off', 'on'], idle: ['off', '5', '15', '30'], shift: ['off', 'on'] };
-  var OPTION_NAMES = { clock: { '12': '12-hour', '24': '24-hour' }, date: { off: 'Off', on: 'On' }, shift: { off: 'Off', on: 'On' },
-    idle: { off: 'Off', '5': 'After 5 minutes', '15': 'After 15 minutes', '30': 'After 30 minutes' } };
-  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var OPTION_NAMES = { clock: { '12': '12-hour', '24': '24-hour' }, idle: { off: 'Never', '5': '5 min', '15': '15 min', '30': '30 min' } };
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // Preset input names; the remote has no keyboard. An empty choice restores the TV's own name.
   var INPUT_NAMES = ['PlayStation', 'Xbox', 'Nintendo Switch', 'Apple TV', 'Set-top box', 'Blu-ray', 'Games console', 'PC', 'Soundbar', 'Chromecast', 'Fire TV'];
-  var NAME_CHOICES = [''].concat(INPUT_NAMES), NAME_COLS = 2;
+  var NAME_CHOICES = [''].concat(INPUT_NAMES), NAME_COLS = 3;
   // Screen shift: a fixed cycle of small offsets (each at most 3.2 px), one per 30 minutes.
-  var SHIFTS = [[2, 1], [-1, 3], [-3, 1], [-2, -2], [1, -3], [3, -1]], SHIFT_MIN = 30, PICTURE_GRACE = 500, SET_ROWS = 4;
+  var SHIFTS = [[2, 1], [-1, 3], [-3, 1], [-2, -2], [1, -3], [3, -1]], SHIFT_MIN = 30, PICTURE_GRACE = 500;
   var KEY = 'cleanframe.home.v1', storageOk = true, catalog = { loading: false, loaded: false, error: null, request: 0, revision: 0 };
-  var QA = window.ShoreQA = { minuteMs: window.ShoreQA && window.ShoreQA.minuteMs || 60000 };
+  // Browser checks may shorten the waits before the page loads.
+  var QA_SET = window.ShoreQA || {};
+  var QA = window.ShoreQA = { minuteMs: QA_SET.minuteMs || 60000, toastMs: QA_SET.toastMs || 2600, launchMs: QA_SET.launchMs || 6000, holdMs: QA_SET.holdMs || 550 };
   var FONTS = {
     manrope: { name: 'Manrope', family: 'Manrope', display: 600, ui: 500, clock: 500 },
     montreal: { name: 'Neue Montreal', family: 'Study Montreal', display: 300, ui: 400, clock: 300 },
@@ -56,48 +57,59 @@
     newsreader: { name: 'Newsreader', family: 'Study Newsreader', display: 400, ui: 400, clock: 400 }
   };
   var PRIVATE_FONTS = window.CleanFramePrivateFontIDs || [], fontMetrics = {}, unavailableFonts = {}, widthCache = {}, fontsReady = false;
-  var LOOK_KEYS = ['bg', 'layout', 'apps', 'font', 'controls', 'focus', 'material'];
   var LOOK_VALUES = { bg: ['dark', 'light', 'photo'], layout: ['list', 'dock'], apps: ['icons', 'both', 'text'], font: Object.keys(FONTS).filter(function (id) { return id === 'manrope' || PRIVATE_FONTS.indexOf(id) >= 0; }), controls: ['icons', 'both', 'text'], focus: ['type', 'glass'], material: ['soft', 'frost', 'tint'] };
-  var LOOK_NAMES = { bg: 'Background', layout: 'Layout', apps: 'Apps', font: 'Font', controls: 'Home controls', focus: 'Focus', material: 'Material' };
-  var VALUE_NAMES = { dark: 'Dark', light: 'Light', photo: 'Photo', list: 'List', dock: 'Dock', type: 'Type', glass: 'Glass', soft: 'Soft', frost: 'Frost', tint: 'Clear tint', icons: 'Icons', both: 'Icons and text', text: 'Text' };
+  var VALUE_NAMES = { dark: 'Dark', light: 'Light', photo: 'Photo', list: 'List', dock: 'Dock', type: 'Type only', glass: 'Glass plate', soft: 'Soft', frost: 'Frost', tint: 'Clear', icons: 'Icon', both: 'Icon + name', text: 'Name' };
   // Brand marks that a saved non-default app may keep.
   var SAVED_MARKS = ['hbomax', 'spotify', 'tubi', 'applemusic', 'appletv', 'stremio', 'viaplay', 'itvx', 'twitch', 'input-hdmi', 'input-tv'];
-  var UTIL = { tv: ['Live TV', 'tv'], apps: ['All apps', 'apps'], settings: ['Settings', 'settings'] };
+  var UTIL = { inputs: ['Inputs', 'input'], apps: ['All apps', 'apps'], settings: ['Settings', 'settings'] }, UTILS = ['inputs', 'apps', 'settings'];
+  // Live TV is offered before the TV's list arrives, and when that list has no tuner entry.
+  var LIVE = { id: '@livetv', name: 'Live TV', appId: 'com.webos.app.livetv', mark: true, brand: 'input-tv', kind: 'input' };
   var SVG = {
     apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
     settings: '<path d="m9 3-.6 2.4-2 1.2L4 6l-2 3.5L3.8 11v2L2 14.5 4 18l2.4-.6 2 1.2L9 21h6l.6-2.4 2-1.2 2.4.6 2-3.5-1.8-1.5v-2L22 9.5 20 6l-2.4.6-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3.2"/>',
     home: '<path d="M4 11 12 4.5l8 6.5v8a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/>',
-    undo: '<path d="M9 6 5 10l4 4"/><path d="M5 10h9.5a4.5 4.5 0 0 1 0 9H11"/>',
-    check: '<path d="m5.5 12.5 4 4 9-9"/>',
+    input: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8M8.5 11H15m-2.6-2.6L15 11l-2.6 2.6"/>',
+    tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/>',
+    art: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>',
+    layout: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 15.5h9"/>',
+    type: '<path d="M3 18 7.5 6.5 12 18M4.8 14h5.4"/><circle cx="17.3" cy="14.7" r="3.3"/><path d="M20.6 11.2V18"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+    frame: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
+    sliders: '<path d="M4 7h8M16 7h4M4 17h3M11 17h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5Z"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
-    left: '<path d="m14.5 5-7 7 7 7"/>',
-    right: '<path d="m9.5 5 7 7-7 7"/>',
-    up: '<path d="m5 15.5 7-7 7 7"/>',
-    down: '<path d="m5 8.5 7 7 7-7"/>',
-    updown: '<path d="m7.5 9.5 4.5-4.5 4.5 4.5M7.5 14.5l4.5 4.5 4.5-4.5"/>',
-    tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/>',
-    rename: '<path d="M4.5 19.5h4l10-10-4-4-10 10Z"/><path d="m12.5 7.5 4 4"/>',
-    warn: '<path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5M12 17.3v.1"/>'
+    plusC: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+    minusC: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+    left: '<path d="m14.5 6-6 6 6 6"/>',
+    right: '<path d="m9.5 6 6 6-6 6"/>',
+    up: '<path d="m6 14.5 6-6 6 6"/>',
+    down: '<path d="m6 9.5 6 6 6-6"/>',
+    moveH: '<path d="M8 8.5 4.5 12 8 15.5M16 8.5l3.5 3.5-3.5 3.5M4.5 12h15"/>',
+    moveV: '<path d="M8.5 8 12 4.5 15.5 8M8.5 16l3.5 3.5 3.5-3.5M12 4.5v15"/>',
+    rename: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4"/>',
+    back: '<path d="M10 6 4 12l6 6M4 12h16"/>',
+    alert: '<path d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.5M12 17.2v.2"/>'
   };
 
   /* ---------- State ---------- */
   var REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var S = {
     c: null, stack: null,
-    sel: null, selIdx: 0, lastUtil: 0, appsFocus: null, settingsFocus: 'background', appearanceFocus: 'bg', detailFocus: {},
-    undo: [], removedAt: {}, note: null, err: null,
-    writes: 0, failed: 0, log: [], logN: 0, lastLaunch: null, press: null,
+    sel: null, selIdx: 0,
+    removedAt: {}, err: null, toast: null, launching: null,
+    writes: 0, failed: 0, log: [], logN: 0, lastLaunch: null,
     wallShown: null, wallPending: null, wallError: null,
     shown: null, pending: null, lookError: null, bundleKey: null, previewBundle: null, reflow: false, fontSwitch: false
   };
-  var scroll = { first: 0, off: 0, photo: 0 };
+  var scroll = { photo: 0 };
   function pick(v, list, fallback) {
     v = String(v || '').toLowerCase();
     for (var i = 0; i < list.length; i++) if (list[i].toLowerCase() === v) return list[i];
     return fallback;
   }
   function lookOf(c) { return { bg: c.bg, wall: c.wall, layout: c.layout, apps: c.apps, font: c.font, controls: c.controls, focus: c.focus, material: c.material }; }
-  function materialApplies(c) { c = c || S.c; return c.bg === 'photo' && (c.layout === 'dock' || c.focus === 'glass'); }
+  function materialApplies(c) { return (c || S.c).bg === 'photo'; }
 
   /* ---------- Helpers ---------- */
   function app(id) { for (var i = 0; i < APPS.length; i++) if (APPS[i].id === id) return APPS[i]; return null; }
@@ -107,7 +119,6 @@
   function wall(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return WALLS[i]; return null; }
   function wallIndex(id) { for (var i = 0; i < WALLS.length; i++) if (WALLS[i].id === id) return i; return 0; }
   function frostClass(w) { var i = [.12, .20, .30, .36, .44].indexOf(w.frostVeil); return i > 0 ? ' fv-' + (i + 1) : ''; }
-  function wallClasses(w) { return frostClass(w) + (w.listColumn ? ' lc-' + w.listColumn : '') + (w.dockQuiet ? ' db-quiet' : '') + (w.clockMist ? ' tl-mist' : ''); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function without(list, id) { return list.filter(function (x) { return x !== id; }); }
   function same(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
@@ -118,14 +129,8 @@
   function push(e) { S.stack.push(e); return e; }
   function pop() { if (S.stack.length > 1) S.stack.pop(); }
   function px(n) { return n.toFixed(2) + 'px'; }
-  function icon(name, cls, underlay) {
-    return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">'
-      + (underlay ? '<g class="ut-underlay" transform="translate(0 .5)">' + SVG[name] + '</g><g class="ut-ink">' + SVG[name] + '</g>' : SVG[name]) + '</svg>';
-  }
-  function badge(on) {
-    return on
-      ? '<svg class="badge is-on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path class="badge-tick" d="m7.6 12.4 3 3 5.8-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      : '<svg class="badge is-off" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  function icon(name, size, cls) {
+    return '<svg class="ico' + (cls ? ' ' + cls : '') + '" width="' + (size || 24) + '" height="' + (size || 24) + '" viewBox="0 0 24 24" aria-hidden="true">' + SVG[name] + '</svg>';
   }
   function log(text) { S.log.unshift('#' + (++S.logN) + ' ' + text); if (S.log.length > 10) S.log.pop(); }
 
@@ -158,7 +163,6 @@
     return '<span class="mark monogram' + (a.icon ? ' native-icon' : '') + '" style="width:' + w + 'px;height:' + h + 'px;font-size:' + Math.round(size * .65) + 'px"><span>' + esc(letters.toUpperCase()) + '</span>'
       + (a.icon ? '<img alt="" data-native-icon="true" src="' + esc(a.icon) + '">' : '') + '</span>';
   }
-  function smallMark(a) { return appMark(a, 56, 44, 36); }
   var measureCanvas = document.createElement('canvas'), measureContext = measureCanvas.getContext('2d'), measureSpan = document.createElement('span');
   measureSpan.setAttribute('aria-hidden', 'true');
   measureSpan.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;white-space:pre;font-synthesis:none;';
@@ -281,17 +285,20 @@
     if (fontMetrics[id]) widthCache[key] = width;
     return width;
   }
-  function dockLabelSize(id) { return S.c.apps === 'text' ? (textWidth(label(id), 40, 600, -.8, 'primary') > 264 ? 34 : 40) : textWidth(label(id), 36, 500, -.8, 'primary') > 280 ? 32 : 36; }
-  function reducedDockLabel(id) { return S.c.apps !== 'icons' && dockLabelSize(id) === (S.c.apps === 'text' ? 34 : 32); }
-  function photoLabel(id) {
-    var text = label(id), size = 88, limit = 992, width = textWidth(text, size, 600, -1.8, 'display');
-    if (width > limit) { size = 76; width = textWidth(text, size, 600, -1.8, 'display'); }
-    return { size: size, top: (size === 76 ? 10.36 : 9.68) + fontShift('display', size), width: Math.min(limit, width), ellipsis: width > limit };
+  // A long name steps down one size before it is cut short.
+  function dockLabel(id, tw) {
+    var text = S.c.apps === 'text', size = text ? 30 : 25;
+    return textWidth(label(id), size, 600, 0, 'primary') > tw - 24 ? (text ? 25 : 22) : size;
   }
+  function listLabel(id) {
+    var text = label(id), size = 76, width = textWidth(text, size, 600, -size * .032, 'display');
+    if (width > PH_NAME_MAX) { size = 64; width = textWidth(text, size, 600, -size * .032, 'display'); }
+    return { size: size, width: Math.min(PH_NAME_MAX, width) };
+  }
+  // The list's glass plate hugs the row: its padding, the icon and the name.
   function listPlateWidth(id) {
-    if (S.c.apps === 'icons') return 144;
-    var text = S.c.apps === 'text';
-    return clamp(Math.ceil(photoLabel(id).width + (text ? 84 : 184)), text ? 280 : 360, text ? 1076 : 1176);
+    if (S.c.apps === 'icons') return 152;
+    return Math.ceil(listLabel(id).width) + (S.c.apps === 'text' ? 72 : 198);
   }
 
   /* Keyed children: elements persist by key so transforms animate instead of re-creating.
@@ -387,8 +394,7 @@
     // Keep the old schema keys alongside the builder values for in-place updates.
     try { localStorage.setItem(KEY, JSON.stringify(serialise(initial))); S.c = initial; storageOk = true; } catch (e) { storageOk = false; }
   }
-  function clearSession() { S.undo = []; S.removedAt = {}; S.note = null; S.err = null; }
-  function begin() { S.note = null; }
+  function clearSession() { S.removedAt = {}; S.err = null; }
   function next(home, recent) {
     var c = lookOf(S.c), k;
     c.home = home; c.recent = recent; c.lastApp = S.c.lastApp; c.mode = S.c.mode; c.inputNames = {};
@@ -396,7 +402,6 @@
     Object.keys(OPTIONS).forEach(function (key) { c[key] = S.c[key]; });
     return c;
   }
-  function snap() { return { home: S.c.home.slice(), recent: S.c.recent.slice() }; }
   function pushRecent(list, id) { return [id].concat(without(list, id)).slice(0, 5); }
   function write(c, label) {
     try { localStorage.setItem(KEY, JSON.stringify(serialise(c))); }
@@ -416,86 +421,101 @@
   }
   function setSel(id) { S.sel = id; S.selIdx = S.c.home.indexOf(id); }
 
-  /* Membership and order operations used by the Home editor. */
+  /* Membership and order of the Home apps. Each change is saved at once and confirmed by a toast. */
+  var toastTimer = 0;
+  function toast(text, warn) {
+    clearTimeout(toastTimer);
+    S.toast = { text: text, warn: !!warn, on: true };
+    toastTimer = setTimeout(function () { S.toast.on = false; renderToast(); }, QA.toastMs);
+  }
+  function unsaved() { toast('Couldn’t save. Nothing changed.', true); }
   function homeRemove(id) {
-    var a = app(id), i = S.c.home.indexOf(id), before = snap(), h;
+    var a = app(id), i = S.c.home.indexOf(id), h;
     if (i < 0) return false;
-    if (S.c.home.length <= 1) { S.note = LAST; return false; }
+    if (S.c.home.length <= 1) { toast(LAST, true); return false; }
     h = S.c.home.slice(); h.splice(i, 1);
-    if (!write(next(h, pushRecent(S.c.recent, id)), 'Remove ' + nameOf(a) + ' from Home')) return false;
+    if (!write(next(h, pushRecent(S.c.recent, id)), 'Remove ' + nameOf(a) + ' from Home')) { unsaved(); return false; }
     S.removedAt[id] = i;
-    S.undo.push({ label: 'Remove ' + nameOf(a), snap: before });
+    toast('Removed ' + nameOf(a) + ' from Home');
     return true;
   }
+  // An app removed in this session goes back to the place it left.
   function homeAdd(id) {
-    var a = app(id), before = snap(), h = S.c.home.slice(), at;
-    if (h.length >= CAP) { S.note = FULL; return false; }
+    var a = app(id), h = S.c.home.slice(), at;
+    if (!a || onHome(id)) return false;
+    if (h.length >= CAP) { toast(FULL, true); return false; }
     at = S.removedAt.hasOwnProperty(id) ? Math.min(S.removedAt[id], h.length) : h.length;
     h.splice(at, 0, id);
-    if (!write(next(h, without(S.c.recent, id)), 'Add ' + nameOf(a) + ' to Home')) return false;
-    S.undo.push({ label: 'Add ' + nameOf(a), snap: before });
+    if (!write(next(h, without(S.c.recent, id)), 'Add ' + nameOf(a) + ' to Home')) { unsaved(); return false; }
+    toast('Added ' + nameOf(a) + ' to Home');
     return true;
   }
-  function homeMove(order, id, before) {
-    var a = app(id);
-    if (!write(next(order, S.c.recent.slice()), 'Move ' + nameOf(a))) return false;
-    S.undo.push({ label: 'Move ' + nameOf(a), snap: before });
+  function homeMove(order, id) {
+    if (!write(next(order, S.c.recent.slice()), 'Move ' + label(id))) { unsaved(); return false; }
+    toast('Home order saved');
     return true;
-  }
-  function undoLast() {
-    var u = S.undo[S.undo.length - 1];
-    if (!u) { S.note = 'Nothing to undo'; return false; }
-    if (!write(next(u.snap.home.slice(), u.snap.recent.slice()), 'Undo ' + u.label)) return false;
-    S.undo.pop();
-    S.note = 'Undone: ' + u.label + '.';
-    return true;
-  }
-  function undoLabel() { var u = S.undo[S.undo.length - 1]; return u ? u.label : ''; }
-  function undoCaption() { var label = undoLabel(); return label ? 'Undo ' + label.charAt(0).toLowerCase() + label.slice(1) : 'Nothing to undo'; }
-  function editStatus(hint, move) {
-    if (S.err) return '<span class="warn error-chip">Couldn’t save. Nothing changed.</span>';
-    if (S.note === FULL || S.note === LAST) return '<span class="warn">' + esc(S.note) + '</span>';
-    if (hint === FULL || hint === LAST) return '<span class="warn">' + esc(hint) + '</span>';
-    return esc(move || hint || S.note || '');
   }
 
-  var busy = false, busyTimer = 0;
-  function release() { busy = false; clearTimeout(busyTimer); S.press = null; }
-  function message(title, line, note) {
-    push({ id: 'message', title: title, line: line, note: note || '', f: {} });
+  /* Device calls. One runs at a time. Opening an app or an input shows the launch screen until
+     webOS covers CleanFrame; a failure opens a message that can try again. */
+  var busy = false, busyTimer = 0, launchTimer = 0;
+  function endLaunch() { clearTimeout(launchTimer); launchTimer = 0; S.launching = null; }
+  function release() { busy = false; clearTimeout(busyTimer); endLaunch(); }
+  function message(title, line, note, retry, target) {
+    overlay({ id: 'message', title: title, line: line, note: note || '', retry: retry || null, target: target || null, f: { i: 0 } });
   }
-  function perform(title, run) {
+  function perform(title, run, retry, opening, target) {
     if (busy) return;
-    busy = true; busyTimer = setTimeout(release, 10000);
+    busy = true; busyTimer = setTimeout(function () { release(); render(); }, 10000);
+    S.launching = opening || null;
     run(function (err) {
-      release();
-      if (err) message(title, err.message || 'The TV could not open this screen.', err.detail || '');
-      if (!document.hidden) { render(); syncRotation(); }
+      busy = false; clearTimeout(busyTimer);
+      if (err) { endLaunch(); message(title, err.message || 'The TV could not open this screen.', err.detail || '', retry, target); }
+      else if (S.launching) launchTimer = setTimeout(function () { endLaunch(); render(); }, QA.launchMs);
+      if (!document.hidden) { norm(); render(); syncRotation(); }
     });
   }
   // The last Home app is remembered only once the TV has accepted the launch.
   function launch(id) {
-    var a = app(id);
+    var a = app(id), name;
     if (!a || busy) return;
-    S.press = id; S.lastLaunch = nameOf(a);
-    perform(nameOf(a), function (done) {
+    name = nameOf(a); S.lastLaunch = name;
+    closeOverlays();
+    perform('Couldn’t open ' + name, function (done) {
       FrameDevice.launchApp(a.appId, function (err) {
         var c;
         if (!err && S.c.home.indexOf(id) >= 0 && S.c.lastApp !== id) { c = next(S.c.home.slice(), S.c.recent.slice()); c.lastApp = id; write(c, 'Last app'); }
         done(err);
       });
-    });
+    }, function () { launch(id); }, { id: id, text: (isInput(a) ? 'Switching to ' : 'Opening ') + name }, id);
+  }
+  function liveTv() {
+    if (busy) return;
+    S.lastLaunch = LIVE.name;
+    closeOverlays();
+    perform('Couldn’t switch to Live TV', function (done) { FrameDevice.liveTv(done); }, liveTv, { id: LIVE.id, text: 'Switching to Live TV' });
+  }
+  // The lists fed by the TV's catalogue keep their focus on the same entry when it reloads.
+  function catalogFocus() {
+    var a = inStack('apps'), n = inStack('inputs'), s = inStack('settings');
+    var ids = [a ? (gridLayout().cells[a.f.i] || {}).id : null, n ? inputItems()[n.f.i] : null, s ? (editorItems(s)[s.e.i] || {}).id : null];
+    return function () {
+      var i;
+      if (a && (i = gridIndex(ids[0])) >= 0) a.f.i = i;
+      if (n && (i = inputItems().indexOf(ids[1])) >= 0) n.f.i = i;
+      if (s && (i = editorItems(s).map(function (it) { return it.id; }).indexOf(ids[2])) >= 0) s.e.i = i;
+    };
   }
   // fresh bypasses the adapter's session cache; only an explicit Try again asks for it.
   function refreshCatalog(fresh) {
-    var request, oldFocus;
+    var request, refocus;
     if (catalog.loading) return;
     request = ++catalog.request; catalog.loading = true; catalog.error = null;
     FrameDevice.apps(function (err, entries) {
       if (request !== catalog.request) return;
       catalog.loading = false;
-      if (err) { catalog.error = err.message || 'Could not read installed apps.'; if (!catalog.loaded) ALPHA = []; render(); return; }
-      oldFocus = top().id === 'apps' ? appsItems(top())[top().f.i] : null;
+      if (err) { catalog.error = err.message || 'Could not read installed apps.'; if (!catalog.loaded) ALPHA = []; norm(); render(); return; }
+      refocus = catalogFocus();
       ALPHA = [];
       entries.forEach(function (entry) {
         var id = PRIMARY.indexOf(entry.brand) >= 0 ? entry.brand : entry.appId, a;
@@ -510,135 +530,325 @@
       // Apps first, then the TV's inputs; each alphabetically.
       ALPHA.sort(function (a, b) { return (app(a).kind === 'input') - (app(b).kind === 'input') || app(a).name.toLowerCase().localeCompare(app(b).name.toLowerCase()); });
       catalog.loaded = true; catalog.error = null; catalog.revision++;
-      if (top().id === 'apps' && oldFocus && appsItems(top()).indexOf(oldFocus) >= 0) top().f.i = appsItems(top()).indexOf(oldFocus);
+      refocus();
       norm(); render();
     }, { fresh: !!fresh });
   }
 
-  /* ---------- Navigation targets ---------- */
-  function utils() { return ['tv', 'apps', 'settings']; }
-  /* prev/next run along the apps; out goes to the controls, inn comes back (or to a per-app action). */
-  function axes() {
-    var v = S.c.layout === 'list';
-    return { prev: v ? 'up' : 'left', next: v ? 'down' : 'right', out: v ? 'right' : 'up', inn: v ? 'left' : 'down' };
-  }
-  function utilAction(u) {
-    if (u === 'tv') perform('Live TV', FrameDevice.liveTv);
-    else if (u === 'apps') openApps();
-    else openSettings();
-  }
-  function addAppsRoute() { openEditor('home'); }
-  function openSettings() { push({ id: 'settings', f: { id: S.settingsFocus } }); }
-  function openAppearance(group) {
-    var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', clock: 'clock' }[group];
-    var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'picture' ? 'picture.start' : 'tv.home');
-    push({ id: 'appearance', group: group, f: { action: action } });
-  }
-  function openApps() {
-    var e = { id: 'apps', mode: 'browse', top: 0, f: { zone: 'grid', i: 0, h: 0 } };
-    e.f.i = Math.max(0, appsItems(e).indexOf(S.appsFocus));
-    push(e); refreshCatalog(); return e;
-  }
-  function openEditor(origin) {
-    var i = ensureSel();
-    clearSession();
-    refreshCatalog();
-    push({ id: 'editor', origin: origin, lifted: null, top: 0, otherReturn: { id: otherList()[0] || null, index: 0, top: 0 }, f: { zone: S.c.home.length ? 'home' : 'other', i: Math.max(0, i), part: 'name', h: 1, j: 0 } });
-  }
-  function openWallpaper() {
-    var i = wallIndex(S.c.wall);
-    S.err = null; S.wallError = null;
-    push({ id: 'wallpaper', i: i, top: clamp(i - 2, 0, Math.max(0, WALLS.length - WALL_VISIBLE)), f: { zone: 'photo' },
-      previewTimer: 0, previewDue: null, applyPending: null, failedId: null, failedApply: false, retryBundle: null });
-  }
-  function isSettingsDetail(t) { return t.id === 'appearance' || t.id === 'wallpaper'; }
+  /* ---------- Views ----------
+     S.stack holds Home at the bottom. All apps, Settings and Picture mode are base views above
+     it; Inputs, the app menu and the dialogs are overlays above whichever base is open. Only the
+     top entry takes keys, and only it marks an element with is-focus. */
+  var V = {}, overlaySeq = 0;
+  function base() { for (var i = S.stack.length - 1; i > 0; i--) if (!V[S.stack[i].id].overlay) return S.stack[i]; return S.stack[0]; }
+  function closeOverlays() { while (S.stack.length > 1 && V[top().id].overlay) S.stack.pop(); }
+  function overlay(e) { e.k = ++overlaySeq; return push(e); }
+  function entry(id) { return id === LIVE.id ? LIVE : app(id); }
+  function isInput(a) { return !!a && (a.kind === 'input' || /^input-/.test(a.brand || '')); }
+  function mode() { for (var i = 0; i < MODES.length; i++) if (MODES[i].id === S.c.mode) return MODES[i]; return MODES[0]; }
+  function each(list, fn) { Array.prototype.forEach.call(list, fn); }
 
-  var V = {};
-
-  /* ---------- Home (browse) ---------- */
+  /* ---------- Home ---------- */
+  function utilOpen(id) { if (id === 'inputs') openInputs(); else if (id === 'apps') openApps(); else openSettings(); }
+  // Move mode: the arrows carry the lifted app, OK places it and Back puts it back.
+  function liftKey(t, k, prev, nxt) {
+    var o = t.lifted.order, id = t.lifted.id, i = o.indexOf(id);
+    if (k === prev) { if (i > 0) { o.splice(i, 1); o.splice(i - 1, 0, id); } }
+    else if (k === nxt) { if (i < o.length - 1) { o.splice(i, 1); o.splice(i + 1, 0, id); } }
+    else if (k === 'ok') { t.lifted = null; if (!same(o, S.c.home)) homeMove(o, id); }
+    else if (k === 'back') t.lifted = null;
+    return id;
+  }
+  // 0 starts Picture mode, 1 to 9 open the Home apps in order and the colour keys open the controls.
+  function homeShortcut(t, k) {
+    var i = +k - 1;
+    if (k === '0') startPicture();
+    else if (k === 'red') openApps();
+    else if (k === 'green') liveTv();
+    else if (k === 'yellow') openSettings('home');
+    else if (k === 'blue') openSettings();
+    else if (i < S.c.home.length) { t.f.zone = 'apps'; setSel(S.c.home[i]); launch(S.sel); }
+  }
   V.home = {
+    norm: function (t) {
+      t.f.u = clamp(t.f.u || 0, 0, UTILS.length - 1);
+      if (t.f.zone !== 'util') t.f.zone = 'apps';
+      if (t.lifted && (S.c.home.indexOf(t.lifted.id) < 0 || t.lifted.order.length !== S.c.home.length)) t.lifted = null;
+      if (t.lifted) { t.f.zone = 'apps'; S.sel = t.lifted.id; }
+      ensureSel();
+    },
     key: function (t, k) {
-      var f = t.f, h = S.c.home, U = utils(), x = axes(), i = ensureSel();
+      var list = S.c.layout === 'list', prev = list ? 'up' : 'left', nxt = list ? 'down' : 'right', i = ensureSel(), n = S.c.home.length;
+      if (t.lifted) { setSel(liftKey(t, k, prev, nxt)); return; }
       if (SHORTCUT.test(k)) { homeShortcut(t, k); return; }
-      if (S.c.layout === 'list') { listHomeKey(t, k, i, U); return; }
-      if (f.zone === 'util') {
-        f.u = clamp(f.u, 0, U.length - 1);
-        if (k === x.prev && f.u > 0) f.u--;
-        else if (k === x.next && f.u < U.length - 1) f.u++;
-        else if (k === x.inn || k === 'back') f.zone = 'apps';
-        else if (k === 'ok') { S.lastUtil = f.u; utilAction(U[f.u]); return; }
-        S.lastUtil = f.u;
+      if (t.f.zone === 'util') {
+        if (k === 'left') { if (t.f.u > 0) t.f.u--; else if (list) t.f.zone = 'apps'; }
+        else if (k === 'right') { if (t.f.u < UTILS.length - 1) t.f.u++; }
+        else if (k === 'ok') utilOpen(UTILS[t.f.u]);
+        else if (k === 'back' || k === (list ? 'up' : 'down')) t.f.zone = 'apps';
         return;
       }
-      f.zone = 'apps';
-      if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
-      else if (!h.length) { if (k === 'ok') addAppsRoute(); }
-      else if (k === x.prev && i > 0) setSel(h[i - 1]);
-      else if (k === x.next && i < h.length - 1) setSel(h[i + 1]);
+      if (k === prev) { if (i > 0) setSel(S.c.home[i - 1]); }
+      else if (k === nxt) { if (i < n - 1) setSel(S.c.home[i + 1]); }
+      else if (k === (list ? 'right' : 'up')) t.f.zone = 'util';
       else if (k === 'ok') launch(S.sel);
+      else if (k === 'hold') openMenu(S.sel, 'home');
     },
-    point: function (t, z, i) { if (this.hover(t, z, i) !== null) this.key(t, 'ok'); },
-    // Pointer focus without OK. Returns null for a target outside this view, otherwise whether focus moved.
+    point: function (t, z, i) {
+      if (t.lifted) { setSel(liftKey(t, 'ok')); return; }
+      if (z === 'app' && S.c.home[i]) { t.f.zone = 'apps'; setSel(S.c.home[i]); launch(S.sel); }
+      else if (z === 'util' && UTILS[i]) { t.f.zone = 'util'; t.f.u = i; utilOpen(UTILS[i]); }
+    },
     hover: function (t, z, i) {
-      var was = t.f.zone + '|' + t.f.u + '|' + S.sel;
-      if (z === 'util') { t.f.zone = 'util'; t.f.u = i; S.lastUtil = i; }
-      else if (z === 'app' && S.c.home[i]) { t.f.zone = 'apps'; setSel(S.c.home[i]); }
-      else if (z === 'empty') t.f.zone = 'apps';
-      else return null;
-      return was !== t.f.zone + '|' + t.f.u + '|' + S.sel;
-    },
-    page: function (t, d) {
-      var h = S.c.home, i = ensureSel();
-      if (t.f.zone === 'apps' && h.length) setSel(h[clamp(i + d * PAGE_ITEMS, 0, h.length - 1)]);
+      if (t.lifted) return false;
+      if (z === 'app' && S.c.home[i]) {
+        if (t.f.zone === 'apps' && S.sel === S.c.home[i]) return false;
+        t.f.zone = 'apps'; setSel(S.c.home[i]); return true;
+      }
+      if (z === 'util' && UTILS[i]) {
+        if (t.f.zone === 'util' && t.f.u === i) return false;
+        t.f.zone = 'util'; t.f.u = i; return true;
+      }
+      return false;
     }
   };
-  /* Digits open the Nth Home app, focusing it first; 0 starts Picture mode; colour keys open Home's destinations. */
-  function homeShortcut(t, k) {
-    var h = S.c.home, n = Number(k) - 1;
-    if (k === '0') startPicture();
-    else if (n >= 0) {
-      if (n >= h.length) return;
-      t.f.zone = 'apps'; setSel(h[n]); launch(h[n]);
-    }
-    else if (k === 'red') openApps();
-    else if (k === 'green') perform('Live TV', FrameDevice.liveTv);
-    else if (k === 'yellow') openEditor('home');
-    else if (k === 'blue') openSettings();
-  }
-  function listHomeKey(t, k, i, U) {
-    var f = t.f, h = S.c.home;
-    if (f.zone === 'util') {
-      f.u = clamp(f.u, 0, U.length - 1);
-      if (k === 'up' && f.u > 0) f.u--;
-      else if (k === 'down' && f.u < U.length - 1) f.u++;
-      else if (k === 'left' || k === 'back') f.zone = 'apps';
-      else if (k === 'ok') { S.lastUtil = f.u; utilAction(U[f.u]); return; }
-      S.lastUtil = f.u;
-      return;
-    }
-    f.zone = 'apps';
-    if (k === 'up' && i > 0) setSel(h[i - 1]);
-    else if (k === 'right') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
-    else if (k === 'down' && i < h.length - 1) setSel(h[i + 1]);
-    else if (k === 'ok') { if (h.length) launch(S.sel); else addAppsRoute(); }
-  }
 
-  /* ---------- Picture mode: the wallpaper alone, with a quiet clock ----------
-     A layer over Home. From Settings it first returns to Home, so leaving always lands on Home with
-     its previous focus. A flat background loads the photo through the usual bundle path. */
+  /* ---------- Picture mode ---------- */
   var pictureAt = 0;
   function startPicture() {
-    if (top().id === 'picture' || busy) return;
-    if (top().id === 'wallpaper') cancelWallpaperTimer(top());
+    var s = inStack('settings');
+    if (base().id === 'picture' || busy) return;
+    if (s) cancelWallpaperTimer(s);
+    S.stack[0].lifted = null;
     if (S.stack.length > 1) { S.stack = [S.stack[0]]; clearSession(); restoreLook(); }
     pictureAt = Date.now(); push({ id: 'picture', f: {} });
     if (S.bundleKey !== bundleKey(S.c) && !S.pending) setLook({}, { transient: true });
     log('Picture mode');
   }
-  // Any key, click or pointer movement arrives here as 'wake'; it only returns to Home.
-  V.picture = { key: function () { pop(); } };
+  // Left and Right change the photo. Any other key, a click or pointer movement arrives as 'wake' and returns to Home.
+  V.picture = {
+    key: function (t, k) {
+      if (k !== 'left' && k !== 'right') { pop(); return; }
+      if (!S.pending) setLook({ wall: WALLS[(wallIndex(S.c.wall) + (k === 'left' ? WALLS.length - 1 : 1)) % WALLS.length].id }, { row: 'bg' });
+    }
+  };
 
-  /* ---------- Wallpaper child: focus previews, activation applies ---------- */
+  /* ---------- Inputs: a popover under the controls ---------- */
+  function inputItems() {
+    var tv = [], rest = [];
+    ALPHA.forEach(function (id) { var a = app(id); if (a.kind === 'input') (a.appId === 'com.webos.app.livetv' ? tv : rest).push(id); });
+    return (tv.length ? tv : [LIVE.id]).concat(rest, catalog.error ? ['@retry'] : []);
+  }
+  function openInputs() { overlay({ id: 'inputs', f: { i: 0 }, top: 0 }); refreshCatalog(); }
+  function inputOpen(id) {
+    if (id === '@retry') refreshCatalog(true);
+    else if (id === LIVE.id) liveTv();
+    else launch(id);
+  }
+  V.inputs = {
+    overlay: true,
+    norm: function (t) {
+      var n = inputItems().length;
+      t.f.i = clamp(t.f.i, 0, n - 1);
+      t.top = clamp(clamp(t.top, t.f.i - IN_VISIBLE + 1, t.f.i), 0, Math.max(0, n - IN_VISIBLE));
+    },
+    key: function (t, k) {
+      var items = inputItems(), list = S.c.layout === 'list', id = items[t.f.i];
+      if (k === 'up') { if (t.f.i > 0) t.f.i--; else if (!list) pop(); }
+      else if (k === 'down') { if (t.f.i < items.length - 1) t.f.i++; else if (list) pop(); }
+      else if (k === 'back') pop();
+      else if (k === 'ok') inputOpen(id);
+      else if (k === 'hold' && app(id)) openMenu(id, 'inputs');
+    },
+    point: function (t, z, i) {
+      var items = inputItems();
+      if (z === 'dismiss') pop();
+      else if (z === 'input' && items[i]) { t.f.i = i; inputOpen(items[i]); }
+    },
+    hover: function (t, z, i) {
+      if (z !== 'input' || t.f.i === i || !inputItems()[i]) return false;
+      t.f.i = i; return true;
+    },
+    page: function (t, d) { t.f.i = clamp(t.f.i + d * PAGE_ITEMS, 0, inputItems().length - 1); }
+  };
+
+  /* ---------- App menu: Hold OK on an app or an input ---------- */
+  function menuItems(id, ctx) {
+    var input = isInput(app(id)), items = [{ id: 'open', name: input ? 'Switch to it' : 'Open', icon: input ? 'input' : 'play' }];
+    if (ctx === 'home' && S.c.home.length > 1) items.push({ id: 'move', name: 'Move', icon: S.c.layout === 'list' ? 'moveV' : 'moveH' });
+    items.push(onHome(id) ? { id: 'remove', name: 'Remove from Home', icon: 'minusC' } : { id: 'add', name: 'Add to Home', icon: 'plusC' });
+    if (input) items.push({ id: 'rename', name: 'Rename', icon: 'rename' });
+    return items;
+  }
+  // The menu opens beside what it acts on: above a dock tile, otherwise to the side with room.
+  function placeMenu(t, r) {
+    var w = 420, h = 127 + t.items.length * 68, x, y;
+    if (t.ctx === 'home' && S.c.layout === 'dock') { x = r.x + r.w / 2 - w / 2; y = r.y - 22 - h; }
+    else { x = r.x + r.w + 22; if (x + w > 1880) x = r.x - w - 22; y = r.y + r.h / 2 - h / 2; }
+    t.x = clamp(Math.round(x), 40, 1880 - w); t.y = clamp(Math.round(y), 40, 1040 - h);
+  }
+  function openMenu(id, ctx) {
+    var t, r;
+    if (!app(id)) return;
+    t = { id: 'menu', target: id, ctx: ctx, items: menuItems(id, ctx), f: { i: 0 } };
+    r = focusRect();
+    if (ctx === 'home' && S.c.layout === 'list') r.w = listPlateWidth(id);
+    placeMenu(t, r);
+    overlay(t);
+  }
+  function menuRun(t, action) {
+    var id = t.target, home = S.stack[0], a = app(id);
+    pop();
+    if (action === 'open') launch(id);
+    else if (action === 'move') { if (base() === home && onHome(id)) { home.f.zone = 'apps'; setSel(id); home.lifted = { id: id, order: S.c.home.slice() }; } }
+    else if (action === 'remove') homeRemove(id);
+    else if (action === 'add') homeAdd(id);
+    else if (action === 'rename') overlay({ id: 'rename', target: id, f: { j: Math.max(0, NAME_CHOICES.indexOf(S.c.inputNames[a.appId] || '')) } });
+  }
+  V.menu = {
+    overlay: true,
+    norm: function (t) { t.f.i = clamp(t.f.i, 0, t.items.length - 1); },
+    key: function (t, k) {
+      if (k === 'up') { if (t.f.i > 0) t.f.i--; }
+      else if (k === 'down') { if (t.f.i < t.items.length - 1) t.f.i++; }
+      else if (k === 'back') pop();
+      else if (k === 'ok') menuRun(t, t.items[t.f.i].id);
+    },
+    point: function (t, z, i) {
+      if (z === 'dismiss') pop();
+      else if (z === 'mi' && t.items[i]) { t.f.i = i; menuRun(t, t.items[i].id); }
+    },
+    hover: function (t, z, i) {
+      if (z !== 'mi' || t.f.i === i || !t.items[i]) return false;
+      t.f.i = i; return true;
+    }
+  };
+
+  /* ---------- Rename an input: preset names, because the remote has no keyboard ---------- */
+  function renameInput(id, name) {
+    var a = app(id), c = next(S.c.home.slice(), S.c.recent.slice());
+    if ((S.c.inputNames[a.appId] || '') === name) { S.err = null; return; }
+    if (name) c.inputNames[a.appId] = name; else delete c.inputNames[a.appId];
+    if (write(c, 'Rename ' + a.name)) toast(name ? a.name + ' is now ' + name : a.name + ' has its TV name again');
+    else unsaved();
+  }
+  V.rename = {
+    overlay: true,
+    norm: function (t) { t.f.j = clamp(t.f.j, 0, NAME_CHOICES.length - 1); },
+    key: function (t, k) {
+      var j = t.f.j, n = NAME_CHOICES.length, col = j % NAME_COLS;
+      if (k === 'left') { if (col > 0) t.f.j--; }
+      else if (k === 'right') { if (col < NAME_COLS - 1 && j < n - 1) t.f.j++; }
+      else if (k === 'up') { if (j >= NAME_COLS) t.f.j -= NAME_COLS; }
+      else if (k === 'down') { if (j + NAME_COLS < n) t.f.j += NAME_COLS; else if (Math.floor(j / NAME_COLS) < Math.floor((n - 1) / NAME_COLS)) t.f.j = n - 1; }
+      else if (k === 'back') pop();
+      else if (k === 'ok') { pop(); renameInput(t.target, NAME_CHOICES[j]); }
+    },
+    point: function (t, z, i) {
+      if (z === 'dismiss') pop();
+      else if (z === 'chip' && i < NAME_CHOICES.length) { pop(); renameInput(t.target, NAME_CHOICES[i]); }
+    },
+    hover: function (t, z, i) {
+      if (z !== 'chip' || t.f.j === i || i >= NAME_CHOICES.length) return false;
+      t.f.j = i; return true;
+    }
+  };
+
+  /* ---------- Message: something the TV could not do ---------- */
+  function messageButtons(t) {
+    var list = [];
+    if (t.retry) list.push({ id: 'retry', name: 'Try again' });
+    // Offered only when the TV's own list no longer has the app.
+    if (t.target && onHome(t.target) && S.c.home.length > 1 && catalog.loaded && ALPHA.indexOf(t.target) < 0) list.push({ id: 'remove', name: 'Remove from Home' });
+    list.push({ id: 'close', name: 'Close' });
+    return list;
+  }
+  function messageRun(t, id) {
+    pop();
+    if (id === 'retry' && t.retry) t.retry();
+    else if (id === 'remove') homeRemove(t.target);
+  }
+  V.message = {
+    overlay: true,
+    norm: function (t) { t.f.i = clamp(t.f.i || 0, 0, messageButtons(t).length - 1); },
+    key: function (t, k) {
+      var list = messageButtons(t);
+      if (k === 'left') { if (t.f.i > 0) t.f.i--; }
+      else if (k === 'right') { if (t.f.i < list.length - 1) t.f.i++; }
+      else if (k === 'back') pop();
+      else if (k === 'ok') messageRun(t, list[t.f.i].id);
+    },
+    point: function (t, z, i) {
+      var list = messageButtons(t);
+      if (z === 'dismiss') pop();
+      else if (z === 'act' && list[i]) messageRun(t, list[i].id);
+    },
+    hover: function (t, z, i) {
+      if (z !== 'act' || t.f.i === i || !messageButtons(t)[i]) return false;
+      t.f.i = i; return true;
+    }
+  };
+
+  /* ---------- All apps: one grid, apps first and then the TV's inputs ---------- */
+  function gridLayout() {
+    var groups = [['Apps', []], ['Inputs', []]], cells = [], heads = [], y = 0;
+    (catalog.error ? [] : ALPHA).forEach(function (id) { groups[app(id).kind === 'input' ? 1 : 0][1].push(id); });
+    groups.forEach(function (g) {
+      if (!g[1].length) return;
+      heads.push({ name: g[0], y: y }); y += GRID_HEAD;
+      g[1].forEach(function (id, j) {
+        cells.push({ id: id, col: j % GRID_COLS, x: (j % GRID_COLS) * GRID_PITCH, y: y + Math.floor(j / GRID_COLS) * GRID_ROW, first: j < GRID_COLS, input: g[0] === 'Inputs' });
+      });
+      y += Math.ceil(g[1].length / GRID_COLS) * GRID_ROW + GRID_GAP;
+    });
+    return { cells: cells, heads: heads, height: y };
+  }
+  function gridIndex(id) { var cells = gridLayout().cells, i; for (i = 0; i < cells.length; i++) if (cells[i].id === id) return i; return -1; }
+  // Up and Down go to the nearest column of the next row, across the section break.
+  function gridMove(cells, i, d) {
+    var c = cells[i], rowY = null, best = -1, j;
+    for (j = i + d; j >= 0 && j < cells.length; j += d) {
+      if (cells[j].y === c.y) continue;
+      if (rowY === null) rowY = cells[j].y;
+      if (cells[j].y !== rowY) break;
+      if (best < 0 || Math.abs(cells[j].col - c.col) < Math.abs(cells[best].col - c.col)) best = j;
+    }
+    return best < 0 ? i : best;
+  }
+  function openApps() {
+    closeOverlays();
+    if (base().id !== 'apps') push({ id: 'apps', f: { i: 0 }, scroll: 0 });
+    refreshCatalog();
+  }
+  V.apps = {
+    norm: function (t) { t.f.i = clamp(t.f.i, 0, Math.max(0, gridLayout().cells.length - 1)); },
+    key: function (t, k) {
+      var cells = gridLayout().cells, i = t.f.i, c = cells[i];
+      if (k === 'back') { pop(); return; }
+      if (!c) { if (k === 'ok' && catalog.error) refreshCatalog(true); return; }
+      if (k === 'left') { if (c.col > 0) t.f.i--; }
+      else if (k === 'right') { if (cells[i + 1] && cells[i + 1].y === c.y) t.f.i++; }
+      else if (k === 'up') t.f.i = gridMove(cells, i, -1);
+      else if (k === 'down') t.f.i = gridMove(cells, i, 1);
+      else if (k === 'ok') launch(c.id);
+      else if (k === 'hold') openMenu(c.id, 'apps');
+    },
+    point: function (t, z, i) {
+      var cells = gridLayout().cells;
+      if (z === 'retry') refreshCatalog(true);
+      else if (z === 'gt' && cells[i]) { t.f.i = i; launch(cells[i].id); }
+    },
+    hover: function (t, z, i) {
+      if (z !== 'gt' || t.f.i === i || !gridLayout().cells[i]) return false;
+      t.f.i = i; return true;
+    },
+    page: function (t, d) {
+      var cells = gridLayout().cells, n;
+      for (n = 0; n < PAGE_ROWS; n++) t.f.i = gridMove(cells, t.f.i, d);
+    }
+  };
+
+  /* ---------- Wallpaper: focus previews a photo, OK uses it ---------- */
   function cancelWallpaperTimer(t) {
     clearTimeout(t.previewTimer); t.previewTimer = 0; t.previewDue = null;
   }
@@ -675,7 +885,7 @@
   function previewWallpaper(t, index, apply, immediate) {
     var id, target;
     cancelWallpaperTimer(t); cancelLook();
-    t.i = index; t.f.zone = 'photo'; id = WALLS[index].id;
+    t.i = index; id = WALLS[index].id;
     t.applyPending = apply ? id : null; t.failedId = null; t.failedApply = false; t.retryBundle = null;
     S.err = null; S.wallError = null;
     if (id === S.c.wall && committedBundle) {
@@ -695,410 +905,83 @@
   }
   function retryWallpaper(t) {
     var apply = t.failedApply, bundle = t.retryBundle;
-    t.f.zone = 'photo';
     if (bundle && apply) applyWallpaper(t, bundle);
     else previewWallpaper(t, t.i, apply, true);
   }
-  function closeWallpaper(t) {
-    cancelWallpaperTimer(t); t.applyPending = null; S.err = null; pop(); restoreLook();
-    if (top().id === 'appearance' && top().group === 'background') detailFocus(top(), { action: 'background.wallpaper' }, 0);
+  // Leaving the photos puts the saved look back.
+  function leaveWalls(t) {
+    cancelWallpaperTimer(t);
+    t.applyPending = null; t.failedId = null; t.failedApply = false; t.retryBundle = null; S.err = null;
+    restoreLook(); t.i = wallIndex(S.c.wall);
   }
-  V.wallpaper = {
-    norm: function (t) {
-      t.i = clamp(t.i, 0, WALLS.length - 1);
-      if (t.f.zone === 'retry' && !t.failedId) t.f.zone = 'photo';
-      if (t.i < t.top) t.top = t.i;
-      if (t.i >= t.top + WALL_VISIBLE) t.top = t.i - WALL_VISIBLE + 1;
-      t.top = clamp(t.top, 0, Math.max(0, WALLS.length - WALL_VISIBLE));
-    },
-    key: function (t, k) {
-      if (k === 'back') { closeWallpaper(t); return; }
-      if (t.f.zone === 'back') {
-        if (k === 'ok') closeWallpaper(t);
-        else if (k === 'down' || k === 'right') t.f.zone = 'photo';
-        return;
-      }
-      if (t.f.zone === 'retry') {
-        if (k === 'ok') retryWallpaper(t);
-        else if (k === 'up' || k === 'left') t.f.zone = 'photo';
-        return;
-      }
-      if (k === 'left' || k === 'up' && t.i === 0) { t.f.zone = 'back'; t.applyPending = null; }
-      else if (k === 'up' && t.i > 0) previewWallpaper(t, t.i - 1, false);
-      else if (k === 'down' && t.i < WALLS.length - 1) previewWallpaper(t, t.i + 1, false);
-      else if ((k === 'right' || k === 'down') && t.failedId) t.f.zone = 'retry';
-      else if (k === 'ok') { if (t.retryBundle) applyWallpaper(t, t.retryBundle); else applyWallpaper(t); }
-    },
-    point: function (t, z, i) {
-      if (z === 'wall-back') closeWallpaper(t);
-      else if (z === 'wall-retry') retryWallpaper(t);
-      else if (z === 'wall-choice' && i >= 0 && i < WALLS.length) {
-        if (i === t.i) { t.f.zone = 'photo'; this.key(t, 'ok'); }
-        else previewWallpaper(t, i, true);
-      }
-    },
-    // Pointer focus browses like the remote: a settled row previews, and only OK or a click applies.
-    hover: function (t, z, i) {
-      if (z === 'wall-back' && t.f.zone !== 'back') { t.f.zone = 'back'; t.applyPending = null; }
-      else if (z === 'wall-retry' && t.f.zone !== 'retry') t.f.zone = 'retry';
-      else if (z === 'wall-choice' && i >= 0 && i < WALLS.length && (i !== t.i || t.f.zone !== 'photo')) {
-        if (i === t.i) t.f.zone = 'photo'; else previewWallpaper(t, i, false);
-      } else return false;
-      return true;
-    },
-    page: function (t, d) {
-      var i = clamp(t.i + d * WALL_VISIBLE, 0, WALLS.length - 1);
-      if (t.f.zone === 'photo' && i !== t.i) previewWallpaper(t, i, false);
-    }
-  };
 
-  /* ---------- Installed apps ---------- */
-  // All apps lists apps; its Inputs view lists the tuner and external inputs.
-  function isInput(id) { return app(id).kind === 'input'; }
-  function appsItems(t) { return catalog.error ? [] : ALPHA.filter(function (id) { return isInput(id) === !!t.inputs; }); }
-  // Page tabs: All apps and Inputs switch in place; Apps on Home opens the editor.
-  function appsHead(t) {
-    if (catalog.error) return [['retry', 'Try again', '', '']];
-    var tabs = [['all', 'All apps', t.inputs ? '' : 'is-current', 'apps']];
-    if (ALPHA.some(isInput)) tabs.push(['inputs', 'Inputs', t.inputs ? 'is-current' : '', 'tv']);
-    if (t.inputs) tabs.push(['rename', 'Rename', '', 'rename']);
-    return tabs.concat([['editor', 'Apps on Home', '', 'home']]);
-  }
-  function appsPage(t, inputs) {
-    if (!!t.inputs === inputs) return;
-    t.inputs = inputs; t.top = 0;
-    t.f.i = inputs ? 0 : Math.max(0, appsItems(t).indexOf(S.appsFocus));
-    t.f.h = inputs ? 1 : 0;
-  }
-  V.apps = {
-    sheet: true,
-    norm: function (t) {
-      var n = appsItems(t).length;
-      t.f.i = clamp(t.f.i, 0, Math.max(0, n - 1));
-      t.f.h = clamp(t.f.h || 0, 0, appsHead(t).length - 1);
-      if (!n) t.f.zone = 'head';
-    },
-    key: function (t, k) {
-      var f = t.f, items = appsItems(t), n = items.length, col = f.i % COLS, row = Math.floor(f.i / COLS), head = appsHead(t), b;
-      if (k === 'back') { if (t.inputs) { appsPage(t, false); f.zone = appsItems(t).length ? 'grid' : 'head'; } else pop(); return; }
-      if (f.zone === 'head') {
-        if (k === 'down' && n) f.zone = 'grid';
-        else if (k === 'left') f.h = Math.max(0, f.h - 1);
-        else if (k === 'right') f.h = Math.min(head.length - 1, f.h + 1);
-        else if (k === 'ok') {
-          b = head[f.h][0];
-          if (b === 'retry') refreshCatalog(true);
-          else if (b === 'all' || b === 'inputs') appsPage(t, b === 'inputs');
-          else if (b === 'rename') openRename(t);
-          else openEditor('apps');
-        }
-        return;
-      }
-      if (k === 'left' && col > 0) f.i--;
-      else if (k === 'right' && col < COLS - 1 && f.i < n - 1) f.i++;
-      else if (k === 'down' && row < Math.ceil(n / COLS) - 1) f.i = Math.min(f.i + COLS, n - 1);
-      else if (k === 'up') { if (row > 0) f.i -= COLS; else { f.zone = 'head'; f.h = t.inputs ? 1 : 0; } }
-      else if (k === 'ok' && n) launch(items[f.i]);
-      if (!t.inputs) S.appsFocus = items[f.i] || null;
-    },
-    point: function (t, z, i) { if (this.hover(t, z, i) !== null) this.key(t, 'ok'); },
-    hover: function (t, z, i) {
-      var was = t.f.zone + '|' + t.f.i + '|' + t.f.h;
-      if (z === 'grid') { t.f.zone = 'grid'; t.f.i = i; if (!t.inputs) S.appsFocus = appsItems(t)[i] || null; }
-      else if (z === 'head') { t.f.zone = 'head'; t.f.h = i; }
-      else return null;
-      return was !== t.f.zone + '|' + t.f.i + '|' + t.f.h;
-    },
-    // Three rows at a time; Up stops at the first row rather than entering the tabs.
-    page: function (t, d) {
-      var n = appsItems(t).length, k = PAGE_ROWS;
-      if (t.f.zone !== 'grid' || !n) return;
-      while (k-- && (d < 0 ? t.f.i >= COLS : Math.floor(t.f.i / COLS) < Math.ceil(n / COLS) - 1)) this.key(t, d < 0 ? 'up' : 'down');
-    }
-  };
-
-  /* ---------- Input names: inputs on the left, preset names on the right ----------
-     Reached from Rename on the Inputs page, starting at the last focused input. OK on a name saves it. */
-  function renameItems() { return catalog.error ? [] : ALPHA.filter(isInput); }
-  function nameIndex(id) { var a = app(id), n = S.c.inputNames; return Object.prototype.hasOwnProperty.call(n, a.appId) ? NAME_CHOICES.indexOf(n[a.appId]) : 0; }
-  function openRename(t) {
-    var items = renameItems(), i = Math.max(0, items.indexOf(appsItems(t)[t.f.i]));
-    S.err = null; S.note = null;
-    push({ id: 'rename', top: 0, f: { zone: items.length ? 'inputs' : 'head', i: i, j: items.length ? nameIndex(items[i]) : 0 } });
-  }
-  function closeRename(t) {
-    var id = renameItems()[t.f.i], apps;
-    S.err = null; S.note = null; pop(); apps = top();
-    if (apps.id === 'apps' && apps.inputs && appsItems(apps).indexOf(id) >= 0) { apps.f.zone = 'grid'; apps.f.i = appsItems(apps).indexOf(id); }
-  }
-  function renameInput(id, name) {
-    var a = app(id), c = next(S.c.home.slice(), S.c.recent.slice());
-    if ((S.c.inputNames[a.appId] || '') === name) { S.err = null; return; }
-    if (name) c.inputNames[a.appId] = name; else delete c.inputNames[a.appId];
-    if (write(c, 'Rename ' + a.name)) S.note = name ? a.name + ' is now ' + name + '.' : a.name + ' has its original name.';
-  }
-  V.rename = {
-    sheet: true,
-    norm: function (t) {
-      var n = renameItems().length;
-      t.f.i = clamp(t.f.i, 0, Math.max(0, n - 1)); t.f.j = clamp(t.f.j, 0, NAME_CHOICES.length - 1);
-      if (!n) t.f.zone = 'head';
-      if (t.f.i < t.top) t.top = t.f.i;
-      if (t.f.i > t.top + ED_PAGE - 1) t.top = t.f.i - ED_PAGE + 1;
-    },
-    key: function (t, k) {
-      var f = t.f, items = renameItems(), n = items.length, col = f.j % NAME_COLS;
-      if (f.zone === 'names') {
-        if (k === 'back' || k === 'left' && !col) { f.zone = 'inputs'; S.err = null; }
-        else if (k === 'left') f.j--;
-        else if (k === 'right' && col < NAME_COLS - 1 && f.j < NAME_CHOICES.length - 1) f.j++;
-        else if (k === 'up') { if (f.j >= NAME_COLS) f.j -= NAME_COLS; else f.zone = 'head'; }
-        else if (k === 'down' && f.j + NAME_COLS < NAME_CHOICES.length) f.j += NAME_COLS;
-        else if (k === 'ok') renameInput(items[f.i], NAME_CHOICES[f.j]);
-        return;
-      }
-      if (k === 'back') { closeRename(t); return; }
-      if (f.zone === 'head') {
-        if (k === 'down' && n) f.zone = 'inputs';
-        else if (k === 'ok') closeRename(t);
-        return;
-      }
-      if (k === 'up') { if (f.i > 0) f.i--; else f.zone = 'head'; }
-      else if (k === 'down' && f.i < n - 1) f.i++;
-      else if (k === 'right' || k === 'ok') { f.zone = 'names'; f.j = nameIndex(items[f.i]); S.note = null; }
-      if (f.zone === 'inputs') S.note = null;
-    },
-    point: function (t, z, i) {
-      if (z === 'rname' && this.hover(t, z, i) !== null) this.key(t, 'ok');
-      else if (z === 'rin') { this.hover(t, z, i); this.key(t, 'ok'); }
-      else if (z === 'head') closeRename(t);
-    },
-    hover: function (t, z, i) {
-      var f = t.f, was = f.zone + '|' + f.i + '|' + f.j;
-      if (z === 'rin') { f.zone = 'inputs'; f.i = i; }
-      else if (z === 'rname') { f.zone = 'names'; f.j = i; }
-      else if (z === 'head') f.zone = 'head';
-      else return null;
-      return was !== f.zone + '|' + f.i + '|' + f.j;
-    }
-  };
-
-  /* ---------- Two-zone Home editor ---------- */
-  function otherGroups() {
-    var rec = S.c.recent.filter(function (id) { return !onHome(id) && app(id); });
-    return { recent: rec, rest: ALPHA.filter(function (id) { return !onHome(id) && rec.indexOf(id) < 0; }) };
-  }
-  function otherList() { var o = otherGroups(); return o.recent.concat(o.rest); }
-  function editorCut() { return 5; }
-  function editorHomeY(i) { return i * ED_ROW + (i >= editorCut() ? 24 : 0); }
-  function editorOtherY(j) {
-    var o = otherGroups();
-    return j * ED_ROW + (o.recent.length ? ED_SEP : 0) + (o.recent.length && j >= o.recent.length ? ED_SEP : 0);
-  }
-  function rememberOther(t) {
-    var list = otherList();
-    t.otherReturn = { id: list[t.f.j] || null, index: t.f.j, top: t.top };
-  }
-  function returnOther(t) {
-    var list = otherList(), memory = t.otherReturn, i = memory ? list.indexOf(memory.id) : -1;
-    t.f.zone = 'other';
-    t.f.j = i >= 0 ? i : clamp(memory ? memory.index : 0, 0, Math.max(0, list.length - 1));
-    if (memory) t.top = memory.top;
-  }
-  function nearestHome(t, count) {
-    var target = editorOtherY(t.f.j) - t.top + 36, best = 0, distance = Infinity, i, d;
-    for (i = 0; i < count; i++) {
-      d = Math.abs(editorHomeY(i) + 36 - target);
-      if (d < distance) { best = i; distance = d; }
-    }
-    return best;
-  }
-  V.editor = {
-    sheet: true,
-    norm: function (t) {
-      var f = t.f, nh = (t.lifted ? t.lifted.order : S.c.home).length, no = otherList().length;
-      f.i = clamp(f.i, 0, Math.max(0, nh - 1));
-      f.j = clamp(f.j, 0, Math.max(0, no - 1));
-      if (f.zone === 'home' && !nh) f.zone = no ? 'other' : 'head';
-      if (f.zone === 'other' && !no) f.zone = nh ? 'home' : 'head';
-    },
-    key: function (t, k) {
-      var f = t.f, H = t.lifted ? t.lifted.order : S.c.home, O = otherList(), nh = H.length, no = O.length, d, tmp;
-      if (t.lifted) {
-        d = k === 'up' ? -1 : k === 'down' ? 1 : 0;
-        if (d && f.i + d >= 0 && f.i + d < nh) { tmp = H[f.i + d]; H[f.i + d] = H[f.i]; H[f.i] = tmp; f.i += d; S.err = null; }
-        else if (k === 'ok') editorPlace(t);
-        else if (k === 'back') { f.i = t.lifted.from; t.lifted = null; S.err = null; }
-        return;
-      }
-      if (k === 'back') { closeEditor(t); return; }
-      if (f.zone === 'head') {
-        if (k === 'left' && f.h > 0) f.h--;
-        else if (k === 'right' && f.h < 1) f.h++;
-        else if (k === 'down') { if (no) returnOther(t); else if (nh) f.zone = 'home'; }
-        else if (k === 'ok') { begin(); if (f.h === 0) undoLast(); else closeEditor(t); }
-      } else if (f.zone === 'home') {
-        if (k === 'up') { if (f.i > 0) f.i--; else f.zone = 'head'; }
-        else if (k === 'down') { if (f.i < nh - 1) f.i++; }
-        else if (k === 'right') { if (f.part === 'name') f.part = 'remove'; else if (no) returnOther(t); }
-        else if (k === 'left') { if (f.part === 'remove') f.part = 'name'; }
-        else if (k === 'ok') {
-          begin();
-          if (f.part === 'name') t.lifted = { id: H[f.i], from: f.i, order: H.slice(), snap: snap() };
-          else editorRemove(t, H[f.i]);
-        }
-      } else {
-        if (k === 'up') { if (f.j > 0) { f.j--; rememberOther(t); } else f.zone = 'head'; }
-        else if (k === 'down') { if (f.j < no - 1) { f.j++; rememberOther(t); } }
-        else if (k === 'left') { if (nh) { rememberOther(t); f.i = nearestHome(t, nh); f.zone = 'home'; f.part = 'name'; } }
-        else if (k === 'ok') { begin(); editorAdd(t, O[f.j]); }
-      }
-    },
-    point: function (t, z, i) {
-      if (t.lifted) { if (z === 'name' && i === t.f.i) this.key(t, 'ok'); return; }
-      if (this.hover(t, z, i) !== null) this.key(t, 'ok');
-    },
-    hover: function (t, z, i) {
-      var f = t.f, was = f.zone + '|' + f.i + '|' + f.part + '|' + f.j + '|' + f.h;
-      if (t.lifted) return false;
-      if (z === 'name' || z === 'remove') { f.zone = 'home'; f.i = i; f.part = z; }
-      else if (z === 'other') { f.zone = 'other'; f.j = i; rememberOther(t); }
-      else if (z === 'head') { f.zone = 'head'; f.h = i; }
-      else return null;
-      return was !== f.zone + '|' + f.i + '|' + f.part + '|' + f.j + '|' + f.h;
-    },
-    // One visible page; Up stops at the first row rather than entering the header. A lifted app moves with it.
-    page: function (t, d) {
-      var f = t.f, k = ED_PAGE;
-      if (f.zone === 'head') return;
-      while (k-- && (d > 0 || (f.zone === 'home' ? f.i : f.j) > 0)) this.key(t, d < 0 ? 'up' : 'down');
-    }
-  };
-  /* Focus follows the app between zones, so a repeated OK toggles the same app. */
-  function editorRemove(t, id) {
-    if (!homeRemove(id)) return;
-    t.f.zone = 'other'; t.f.j = otherList().indexOf(id);
-    S.note = label(id) + ' is in Recently removed. OK puts it back.';
-  }
-  function editorAdd(t, id) {
-    rememberOther(t);
-    if (!homeAdd(id)) return;
-    var remaining = otherList(), at = clamp(t.otherReturn.index, 0, Math.max(0, remaining.length - 1));
-    t.otherReturn.id = remaining[at] || null; t.otherReturn.index = at;
-    t.f.zone = 'home'; t.f.i = S.c.home.indexOf(id); t.f.part = 'remove';
-    S.note = label(id) + ' is on Home, position ' + (t.f.i + 1) + '.';
-  }
-  function editorPlace(t) {
-    var L = t.lifted;
-    begin();
-    if (same(L.order, S.c.home)) { t.lifted = null; return; }
-    if (!homeMove(L.order.slice(), L.id, L.snap)) return;
-    t.lifted = null;
-    S.note = label(L.id) + ' moved to position ' + (t.f.i + 1) + '.';
-  }
-  function closeEditor() { clearSession(); pop(); }
-
-  /* ---------- Settings, Layout and messages ---------- */
-  function mode() { for (var i = 0; i < MODES.length; i++) if (MODES[i].id === S.c.mode) return MODES[i]; return MODES[0]; }
-  function settingsRows() {
-    var n = S.c.home.length;
-    return [{ id: 'background', label: 'Background', value: S.c.bg === 'photo' ? wall(S.c.wall).name : VALUE_NAMES[S.c.bg] },
-      { id: 'layout', label: 'Layout', value: VALUE_NAMES[S.c.layout] },
-      { id: 'typography', label: 'Typography', value: FONTS[S.c.font].name },
-      { id: 'focus', label: 'Focus', value: VALUE_NAMES[S.c.focus] + (materialApplies() ? ', ' + VALUE_NAMES[S.c.material] : '') },
-      { id: 'clock', label: 'Clock', value: OPTION_NAMES.clock[S.c.clock] + (S.c.date === 'on' ? ', with date' : '') + (S.c.shift === 'on' ? ', screen shift' : '') },
-      { id: 'picture', label: 'Picture', value: S.c.idle === 'off' ? 'Start with 0 or from here' : 'Starts ' + OPTION_NAMES.idle[S.c.idle].toLowerCase() + ' idle' },
-      { id: 'editor', label: 'Apps on Home', value: n + (n === 1 ? ' app' : ' apps') },
-      { id: 'tv', label: 'LG TV', value: 'Home and TV settings' }];
-  }
-  function settingsIds() { return settingsRows().map(function (r) { return r.id; }); }
-  // Two columns of four groups: Up/Down within a column, Left/Right across at the same row.
-  V.settings = {
-    sheet: true,
-    norm: function (t) { var ids = settingsIds(); if (ids.indexOf(t.f.id) < 0) t.f.id = ids[0]; },
-    key: function (t, k) {
-      var ids = settingsIds(), i = Math.max(0, ids.indexOf(t.f.id)), row = i % SET_ROWS;
-      if (k === 'up' && row > 0) i--;
-      else if (k === 'down' && row < SET_ROWS - 1 && i < ids.length - 1) i++;
-      else if (k === 'left' && i >= SET_ROWS) i -= SET_ROWS;
-      else if (k === 'right' && i + SET_ROWS < ids.length) i += SET_ROWS;
-      else if (k === 'back') { pop(); return; }
-      t.f.id = ids[i]; S.settingsFocus = ids[i];
-      if (k === 'ok') settingsOk(ids[i]);
-    },
-    point: function (t, z, i, id) { if (z === 'row' && id) { t.f.id = id; this.key(t, 'ok'); } },
-    hover: function (t, z, i, id) {
-      if (z !== 'row' || !id || t.f.id === id) return false;
-      t.f.id = id; S.settingsFocus = id; return true;
-    }
-  };
-  function settingsOk(id) {
-    if (id === 'editor') openEditor('settings');
-    else openAppearance(id);
-  }
-  var DETAIL_NAMES = { background: 'Background', layout: 'Layout', typography: 'Typography', focus: 'Focus', rotation: 'Rotation', clock: 'Clock', picture: 'Picture', tv: 'LG TV' };
+  /* ---------- Settings: categories on the left, their rows beside them, Home previewed live ---------- */
+  var CATS = [
+    { id: 'wall', name: 'Wallpaper', icon: 'art' },
+    { id: 'layout', name: 'Layout', icon: 'layout', help: 'Where your apps and the three controls sit on Home.' },
+    { id: 'style', name: 'Style', icon: 'type', help: 'The typeface, the focus highlight and the glass.' },
+    { id: 'clock', name: 'Clock', icon: 'clock', help: 'The clock sits in a top corner of Home and a bottom corner in Picture mode.' },
+    { id: 'picture', name: 'Picture mode', icon: 'frame', help: 'Clears Home away so the TV shows the photo like a frame on the wall.' },
+    { id: 'home', name: 'Home apps', icon: 'home' },
+    { id: 'tv', name: 'TV', icon: 'tv', help: 'CleanFrame sits on top of the LG system. These open the LG screens.' }
+  ];
+  var SHOW = ['both', 'icons', 'text'], DETAIL_NAMES = { clock: 'Time format', date: 'Date', idle: 'Picture mode timer', shift: 'Screen shift' };
+  function catIndex(id) { for (var i = 0; i < CATS.length; i++) if (CATS[i].id === id) return i; return -1; }
   function isOption(axis) { return axis === 'mode' || OPTIONS.hasOwnProperty(axis); }
-  function choice(axis, value, disabled) {
-    return { action: axis === 'mode' ? 'rotation.' + value : 'choice.' + axis + '.' + value, axis: axis, value: value, disabled: !!disabled,
-      label: axis === 'font' ? FONTS[value].name : axis === 'mode' ? MODES.filter(function (m) { return m.id === value; })[0].name : OPTION_NAMES[axis] ? OPTION_NAMES[axis][value] : value === 'both' ? 'Both' : VALUE_NAMES[value] };
+  function valueName(axis, v) {
+    var i;
+    if (axis === 'font') return FONTS[v].name;
+    if (axis === 'mode') { for (i = 0; i < MODES.length; i++) if (MODES[i].id === v) return MODES[i].name; }
+    return OPTION_NAMES[axis] ? OPTION_NAMES[axis][v] : VALUE_NAMES[v];
   }
-  function detailSections(t) {
-    var flat = S.c.bg !== 'photo', inactive = !materialApplies();
-    function options(axis, values, disabled) { return values.map(function (value) { return choice(axis, value, disabled); }); }
-    if (t.group === 'background') return [
-      { id: 'bg', title: 'Background type', items: options('bg', ['photo', 'light', 'dark']) },
-      { id: 'wall', title: 'Wallpaper', items: [{ action: 'background.wallpaper', label: wall(S.c.wall).name, thumbnail: true, disabled: flat }] },
-      { id: 'rotation', title: 'Rotation', items: [{ action: 'background.rotation', label: mode().name, disabled: flat }], reason: flat ? 'Choose Photo to use wallpaper and rotation.' : '' }
+  // A value on its way in (a photo or typeface still loading) reads as chosen at once.
+  function shownValue(axis) { var p = S.pending; return p && !p.preview && p.patch.hasOwnProperty(axis) ? p.patch[axis] : S.c[axis]; }
+  // The focusable rows of a category. `off` rows are dimmed, or hidden, and skipped.
+  function settingsRows(cat) {
+    var photo = S.c.bg === 'photo';
+    if (cat === 'wall') return [
+      { id: 'bg', kind: 'seg', label: 'Background', axis: 'bg', values: ['photo', 'light', 'dark'] },
+      { id: 'walls', kind: 'walls', label: 'Photo', off: !photo, hidden: !photo },
+      { id: 'mode', kind: 'cyc', label: 'Change photo', axis: 'mode', values: MODES.map(function (m) { return m.id; }), off: !photo, hidden: !photo }
     ];
-    if (t.group === 'layout') return [
-      { id: 'layout', title: 'Layout', horizontal: true, items: options('layout', ['list', 'dock']) },
-      { id: 'apps', title: 'App display', horizontal: true, items: options('apps', ['text', 'icons', 'both']) },
-      { id: 'controls', title: 'Home controls', horizontal: true, items: options('controls', ['text', 'icons', 'both']) }
+    if (cat === 'layout') return [
+      { id: 'layout', kind: 'tall', label: 'Home layout', axis: 'layout', values: ['dock', 'list'], help: 'Dock keeps your apps in a row along the bottom. List sets them as large names down the left.' },
+      { id: 'apps', kind: 'seg', label: 'Apps show', axis: 'apps', values: SHOW, help: 'What each app shows on Home. With icons alone, the name appears beside the app in focus.' },
+      { id: 'controls', kind: 'seg', label: 'Controls show', axis: 'controls', values: SHOW, help: 'How Inputs, All apps and Settings appear. With icons alone, the one in focus still shows its name.' }
     ];
-    if (t.group === 'typography') return [{ id: 'font', title: '', items: options('font', LOOK_VALUES.font) }];
-    if (t.group === 'focus') return [
-      { id: 'focus', title: 'Focus style', horizontal: true, items: options('focus', ['type', 'glass']) },
-      { id: 'material', title: 'Material', horizontal: true, items: options('material', ['soft', 'frost', 'tint'], inactive),
-        reason: inactive ? flat ? 'Materials are available with a Photo background.' : 'Choose Glass focus or the Dock layout to use materials.' : '' }
+    if (cat === 'style') return [
+      { id: 'font', kind: 'cards', label: 'Typeface', axis: 'font', values: LOOK_VALUES.font.slice(), help: 'Sets the clock and the app names on Home. Menus stay in Manrope so they always read the same.' },
+      { id: 'focus', kind: 'seg', label: 'Focus highlight', axis: 'focus', values: ['glass', 'type'], help: 'Glass plate puts a pane of glass behind the app in focus. Type only brightens and enlarges it.' },
+      { id: 'material', kind: 'seg', label: photo ? 'Glass' : 'Glass · needs the Photo background', axis: 'material', values: ['soft', 'frost', 'tint'], off: !photo, help: 'How much the dock and the controls blur and tint the photo behind them.' }
     ];
-    if (t.group === 'clock') return [
-      { id: 'clock', title: 'Format', horizontal: true, items: options('clock', OPTIONS.clock) },
-      { id: 'date', title: 'Date', horizontal: true, items: options('date', OPTIONS.date) },
-      { id: 'shift', title: 'Screen shift', horizontal: true, items: options('shift', OPTIONS.shift), reason: 'Moves the clock, date, controls and apps a few pixels every 30 minutes.' }
+    if (cat === 'clock') return [
+      { id: 'clock', kind: 'seg', label: 'Time format', axis: 'clock', values: ['24', '12'] },
+      { id: 'date', kind: 'toggle', axis: 'date', title: 'Show the date', desc: 'Day and month under the time.', tight: true },
+      { id: 'shift', kind: 'toggle', axis: 'shift', title: 'Screen shift', desc: 'Moves Home a few pixels now and then to protect OLED panels.' }
     ];
-    if (t.group === 'picture') return [
-      { id: 'start', title: '', items: [{ action: 'picture.start', label: 'Start now', description: 'Any key or pointer movement returns to Home' }] },
-      { id: 'idle', title: 'Start when Home is idle', items: options('idle', OPTIONS.idle), reason: 'Rotation continues while Picture is on.' }
+    if (cat === 'picture') return [
+      { id: 'start', kind: 'action', action: 'picture.start', lead: 'play', title: 'Start Picture mode', desc: 'Only the photo, its name and a small clock.' },
+      { id: 'idle', kind: 'seg', label: 'Start by itself after', axis: 'idle', values: ['off', '5', '15', '30'] }
     ];
-    if (t.group === 'rotation') return [{ id: 'mode', title: '', items: options('mode', MODES.map(function (m) { return m.id; }), flat),
-      reason: flat ? 'Choose Photo in Background to use rotation.' : 'Timed changes pause while Settings or another panel is open.' }];
-    return [{ id: 'tv', title: '', items: [
-      { action: 'tv.home', label: 'LG Home', description: 'Open LG’s Home screen' },
-      { action: 'tv.settings', label: 'TV settings', description: 'Picture, sound and network settings' }
-    ] }];
+    if (cat === 'tv') return [
+      { id: 'lghome', kind: 'action', action: 'tv.home', lead: 'home', title: 'LG Home', desc: 'Open the standard LG home screen.', tight: true },
+      { id: 'lgsettings', kind: 'action', action: 'tv.settings', lead: 'sliders', title: 'TV settings', desc: 'Picture, sound, network and more.' }
+    ];
+    return [];
   }
-  function detailRows(t) {
-    var rows = [[{ action: 'settings.back', label: t.group === 'rotation' ? 'Background' : 'Settings' }]];
-    detailSections(t).forEach(function (section) {
-      var enabled = section.items.filter(function (item) { return !item.disabled; });
-      if (section.horizontal && enabled.length) rows.push(enabled);
-      else enabled.forEach(function (item) { rows.push([item]); });
-    });
-    if (S.lookError) rows.push([{ action: 'settings.retry', label: 'Try again' }]);
-    return rows;
+  function rowStep(rows, from, d) { for (var j = from + d; j >= 0 && j < rows.length; j += d) if (!rows[j].off) return j; return -1; }
+  function rowOf(rows, kind) { for (var j = 0; j < rows.length; j++) if (rows[j].kind === kind) return j; return -1; }
+  function currentRow(t) { return t.f.zone === 'detail' && t.f.cat !== 'home' ? settingsRows(t.f.cat)[t.f.row] || null : null; }
+  function leaveRow(t) { var r = currentRow(t); if (r && r.kind === 'walls') leaveWalls(t); else if (!S.pending) S.lookError = null; }
+  function setRow(t, j) { leaveRow(t); t.f.row = j; t.f.zone = 'detail'; t.i = wallIndex(S.c.wall); }
+  function setCat(t, id) { leaveRow(t); t.lifted = null; t.f.cat = id; t.f.row = 0; t.f.zone = 'rail'; t.e.rm = false; }
+  function toRail(t) { leaveRow(t); t.f.zone = 'rail'; t.e.rm = false; }
+  function enterDetail(t) {
+    var rows = settingsRows(t.f.cat), j;
+    if (t.f.cat === 'home') { t.f.zone = 'detail'; return; }
+    j = rows[t.f.row] && !rows[t.f.row].off ? t.f.row : rowStep(rows, -1, 1);
+    if (j >= 0) setRow(t, j);
   }
-  function detailLocation(t) {
-    var rows = detailRows(t), row = 0, column = 0;
-    rows.forEach(function (items, r) { items.forEach(function (item, c) { if (item.action === t.f.action) { row = r; column = c; } }); });
-    return { rows: rows, row: row, column: column, item: rows[row][column] };
-  }
-  function detailFocus(t, item, column) {
-    t.f.action = item.action;
-    if (item.action !== 'settings.back') S.detailFocus[t.group] = item.action;
-    if (column !== undefined) t.f.column = column;
-    if (item.axis) S.appearanceFocus = item.axis;
-  }
-  // Rotation, clock and Picture options apply without loading assets. Rotation needs a photo.
   function applyOption(axis, value) {
     var c, patch = {};
     if (axis === 'mode' && S.c.bg !== 'photo') return;
@@ -1107,78 +990,179 @@
     c = next(S.c.home.slice(), S.c.recent.slice()); c[axis] = value; patch[axis] = value;
     if (!write(c, axis === 'mode' ? 'Wallpaper rotation' : DETAIL_NAMES[axis] || 'Option')) S.lookError = { type: 'save', patch: patch, row: axis, transient: false };
   }
-  function detailBack() { cancelLook(); S.err = null; pop(); }
-  function detailOk(t, item) {
-    var patch = {}, error = S.lookError;
-    if (item.action === 'settings.back') { detailBack(); return; }
-    if (item.disabled || S.pending) return;
-    if (item.action === 'settings.retry') {
-      if (error && error.patch[error.row] !== undefined) detailFocus(t, choice(error.row, error.patch[error.row]), 0);
-      if (error && isOption(error.row)) applyOption(error.row, error.patch[error.row]);
-      else if (error) setLook(error.patch, { row: error.row });
-    } else if (isOption(item.axis)) applyOption(item.axis, item.value);
-    else if (item.axis) { patch[item.axis] = item.value; setLook(patch, { row: item.axis }); }
-    else if (item.action === 'background.wallpaper') openWallpaper();
-    else if (item.action === 'background.rotation') openAppearance('rotation');
-    else if (item.action === 'picture.start') startPicture();
-    else if (item.action === 'tv.home') perform('LG Home', FrameDevice.home);
-    else if (item.action === 'tv.settings') perform('TV settings', FrameDevice.settings);
+  function choose(r, value) {
+    var patch = {};
+    if (isOption(r.axis)) applyOption(r.axis, value);
+    else { patch[r.axis] = value; setLook(patch, { row: r.axis }); }
   }
-  V.appearance = {
+  function settingsRetry(t) {
+    var error = S.lookError;
+    if (t.failedId) retryWallpaper(t);
+    else if (error && isOption(error.row)) applyOption(error.row, error.patch[error.row]);
+    else if (error) setLook(error.patch, { row: error.row });
+  }
+  function settingsAction(action) {
+    function again() { settingsAction(action); }
+    if (action === 'picture.start') startPicture();
+    else if (action === 'tv.home') perform('Couldn’t open LG Home', function (done) { FrameDevice.home(done); }, again);
+    else if (action === 'tv.settings') perform('Couldn’t open TV settings', function (done) { FrameDevice.settings(done); }, again);
+  }
+  function rowKey(t, r, k) {
+    var i;
+    if (r.kind === 'toggle' || r.kind === 'action') {
+      if (k === 'left') toRail(t);
+      else if (k === 'ok' && r.kind === 'toggle') applyOption(r.axis, S.c[r.axis] === 'on' ? 'off' : 'on');
+      else if (k === 'ok') settingsAction(r.action);
+      return;
+    }
+    i = r.values.indexOf(shownValue(r.axis));
+    if (k === 'left') { if (i > 0) choose(r, r.values[i - 1]); else toRail(t); }
+    else if (k === 'right') { if (i < r.values.length - 1) choose(r, r.values[i + 1]); }
+    else if (k === 'ok' && S.lookError && S.lookError.row === r.axis) settingsRetry(t);
+  }
+  function wallsKey(t, k, rows) {
+    var n = WALLS.length, i = t.i, col = i % WALL_COLS, to = -1, j = -1;
+    if (k === 'ok') { if (t.failedId === WALLS[i].id) retryWallpaper(t); else previewWallpaper(t, i, true); return; }
+    if (k === 'left') { if (col > 0) to = i - 1; else { toRail(t); return; } }
+    else if (k === 'right') { if (col < WALL_COLS - 1 && i + 1 < n) to = i + 1; }
+    else if (k === 'up') { if (i >= WALL_COLS) to = i - WALL_COLS; else j = rowStep(rows, t.f.row, -1); }
+    else if (k === 'down') {
+      if (i + WALL_COLS < n) to = i + WALL_COLS;
+      else if (Math.floor(i / WALL_COLS) < Math.floor((n - 1) / WALL_COLS)) to = n - 1;
+      else j = rowStep(rows, t.f.row, 1);
+    }
+    if (to >= 0) previewWallpaper(t, to, false);
+    else if (j >= 0) setRow(t, j);
+  }
+
+  /* Home apps: the apps on Home in order, then every other app the TV has. */
+  function otherList() {
+    var rec = S.c.recent.filter(function (id) { return !onHome(id) && app(id); });
+    return rec.concat(ALPHA.filter(function (id) { return !onHome(id) && rec.indexOf(id) < 0; }));
+  }
+  function editorItems(t) {
+    var home = (t.lifted ? t.lifted.order : S.c.home).map(function (id) { return { id: id, kind: 'home' }; });
+    return home.concat(otherList().map(function (id) { return { id: id, kind: 'more' }; }), catalog.error ? [{ id: '@retry', kind: 'retry' }] : []);
+  }
+  function editorKey(t, k) {
+    var items = editorItems(t), e = t.e, it = items[e.i];
+    if (k === 'up') { if (e.i > 0) { e.i--; e.rm = false; } }
+    else if (k === 'down') { if (e.i < items.length - 1) { e.i++; e.rm = false; } }
+    else if (k === 'left' || k === 'back') { if (e.rm) e.rm = false; else toRail(t); }
+    else if (k === 'right') { if (it.kind === 'home') e.rm = true; }
+    else if (k !== 'ok') return;
+    else if (it.kind === 'retry') refreshCatalog(true);
+    else if (it.kind === 'more') { if (homeAdd(it.id)) e.i = Math.min(e.i + 1, editorItems(t).length - 1); }
+    else if (e.rm) homeRemove(it.id);
+    else if (S.c.home.length > 1) t.lifted = { id: it.id, order: S.c.home.slice() };
+  }
+  function openSettings(cat) {
+    var t;
+    closeOverlays();
+    t = base();
+    if (t.id !== 'settings') t = push({ id: 'settings', f: { zone: 'rail', cat: CATS[0].id, row: 0 }, e: { i: 0, rm: false }, etop: 0, i: wallIndex(S.c.wall), wtop: 0, lifted: null });
+    if (cat && catIndex(cat) >= 0) { setCat(t, cat); enterDetail(t); }
+    refreshCatalog();
+  }
+  V.settings = {
     norm: function (t) {
-      var rows = detailRows(t), exists = false, applied = null;
-      var axis = { background: 'bg', layout: 'layout', typography: 'font', focus: 'focus', rotation: 'mode', clock: 'clock' }[t.group];
-      rows.forEach(function (items) { items.forEach(function (item) {
-        if (item.action === t.f.action) exists = true;
-        if (item.axis === axis && item.value === S.c[axis]) applied = item;
-      }); });
-      if (!exists) detailFocus(t, applied || (rows[1] || rows[0])[0], 0);
-      if (t.f.column === undefined) t.f.column = detailLocation(t).column;
+      var rows, n;
+      if (catIndex(t.f.cat) < 0) t.f.cat = CATS[0].id;
+      if (t.f.zone !== 'detail') t.f.zone = 'rail';
+      t.i = clamp(t.i, 0, WALLS.length - 1); n = Math.floor(t.i / WALL_COLS);
+      t.wtop = clamp(clamp(t.wtop, n - WALL_ROWS + 1, n), 0, Math.max(0, Math.ceil(WALLS.length / WALL_COLS) - WALL_ROWS));
+      if (t.f.cat === 'home') {
+        if (t.lifted && (S.c.home.indexOf(t.lifted.id) < 0 || t.lifted.order.length !== S.c.home.length)) t.lifted = null;
+        rows = editorItems(t);
+        t.e.i = clamp(t.e.i, 0, rows.length - 1);
+        if (rows[t.e.i].kind !== 'home' || t.lifted || t.f.zone !== 'detail') t.e.rm = false;
+        return;
+      }
+      t.lifted = null;
+      rows = settingsRows(t.f.cat);
+      t.f.row = clamp(t.f.row, 0, rows.length - 1);
+      if (rows[t.f.row].off) { n = rowStep(rows, -1, 1); if (n < 0) t.f.zone = 'rail'; else t.f.row = n; }
     },
     key: function (t, k) {
-      var at = detailLocation(t), row = at.row, column = at.column;
-      if (k === 'back') { detailBack(); return; }
-      if (k === 'ok') { detailOk(t, at.item); return; }
-      if (k === 'up' || k === 'down') {
-        row = clamp(row + (k === 'up' ? -1 : 1), 0, at.rows.length - 1);
-        column = Math.min(t.f.column || 0, at.rows[row].length - 1);
-        detailFocus(t, at.rows[row][column]);
-      } else if (k === 'left' || k === 'right') {
-        column = clamp(column + (k === 'left' ? -1 : 1), 0, at.rows[row].length - 1);
-        detailFocus(t, at.rows[row][column], column);
+      var ci = catIndex(t.f.cat), rows, r, j;
+      if (t.lifted) { j = liftKey(t, k, 'up', 'down'); t.e.i = (t.lifted ? t.lifted.order : S.c.home).indexOf(j); return; }
+      if (t.f.zone === 'rail') {
+        if (k === 'up') { if (ci > 0) setCat(t, CATS[ci - 1].id); }
+        else if (k === 'down') { if (ci < CATS.length - 1) setCat(t, CATS[ci + 1].id); }
+        else if (k === 'right' || k === 'ok') enterDetail(t);
+        else if (k === 'back') pop();
+        return;
       }
+      if (t.f.cat === 'home') { editorKey(t, k); return; }
+      rows = settingsRows(t.f.cat); r = rows[t.f.row];
+      if (k === 'back') toRail(t);
+      else if (r.kind === 'walls') wallsKey(t, k, rows);
+      else if (k === 'up' || k === 'down') { j = rowStep(rows, t.f.row, k === 'up' ? -1 : 1); if (j >= 0) setRow(t, j); }
+      else rowKey(t, r, k);
     },
-    point: function (t, z, i, action) {
-      if (z !== 'detail') return;
-      detailRows(t).some(function (items) { return items.some(function (item, column) {
-        if (item.action !== action) return false;
-        detailFocus(t, item, column); detailOk(t, item); return true;
-      }); });
+    point: function (t, z, i, id) {
+      var rows = settingsRows(t.f.cat), r = rows[i], j;
+      if (z === 'retry') { settingsRetry(t); return; }
+      if (t.lifted) { j = liftKey(t, 'ok'); t.e.i = S.c.home.indexOf(j); return; }
+      if (z === 'cat') { if (t.f.cat !== id) setCat(t, id); else toRail(t); return; }
+      if (z === 'ed' || z === 'edrm') {
+        if (t.f.cat !== 'home' || !editorItems(t)[i]) return;
+        t.f.zone = 'detail'; t.e.i = i; t.e.rm = z === 'edrm'; editorKey(t, 'ok');
+        return;
+      }
+      if (z === 'wall') {
+        j = rowOf(rows, 'walls');
+        if (j < 0 || !WALLS[i]) return;
+        if (t.f.zone !== 'detail' || t.f.row !== j) setRow(t, j);
+        if (t.failedId === WALLS[i].id) { t.i = i; retryWallpaper(t); } else previewWallpaper(t, i, true);
+        return;
+      }
+      if (!r || r.off || z !== 'opt' && z !== 'cyc' && z !== 'tg') return;
+      if (t.f.zone !== 'detail' || t.f.row !== i) setRow(t, i);
+      if (z === 'opt') choose(r, id);
+      else if (z === 'cyc') choose(r, r.values[(r.values.indexOf(shownValue(r.axis)) + 1) % r.values.length]);
+      else rowKey(t, r, 'ok');
     },
-    // Inactive choices are not in detailRows, so the pointer cannot focus them either.
-    hover: function (t, z, i, action) {
-      if (z !== 'detail' || t.f.action === action) return false;
-      return detailRows(t).some(function (items) { return items.some(function (item, column) {
-        if (item.action !== action) return false;
-        detailFocus(t, item, column); return true;
-      }); });
+    hover: function (t, z, i, id) {
+      var rows = settingsRows(t.f.cat), detail = t.f.zone === 'detail', j;
+      if (t.lifted) return false;
+      if (z === 'cat') {
+        if (!detail && t.f.cat === id) return false;
+        if (t.f.cat !== id) setCat(t, id); else toRail(t);
+        return true;
+      }
+      if (z === 'ed' || z === 'edrm') {
+        if (t.f.cat !== 'home' || !editorItems(t)[i] || detail && t.e.i === i && t.e.rm === (z === 'edrm')) return false;
+        t.f.zone = 'detail'; t.e.i = i; t.e.rm = z === 'edrm';
+        return true;
+      }
+      if (z === 'wall') {
+        j = rowOf(rows, 'walls');
+        if (j < 0 || !WALLS[i] || detail && t.f.row === j && t.i === i) return false;
+        if (!detail || t.f.row !== j) setRow(t, j);
+        previewWallpaper(t, i, false);
+        return true;
+      }
+      if (z !== 'opt' && z !== 'cyc' && z !== 'tg' || !rows[i] || rows[i].off || detail && t.f.row === i) return false;
+      setRow(t, i);
+      return true;
+    },
+    page: function (t, d) {
+      if (t.f.zone === 'detail' && t.f.cat === 'home' && !t.lifted) { t.e.i = clamp(t.e.i + d * PAGE_ITEMS, 0, editorItems(t).length - 1); t.e.rm = false; }
     }
-  };
-  V.message = {
-    sheet: true,
-    key: function (t, k) { if (k === 'ok' || k === 'back') pop(); },
-    point: function (t, z) { if (z === 'act') pop(); }
   };
 
   /* ---------- Dispatch ---------- */
-  function norm() { var t = top(), v = V[t.id]; if (v.norm) v.norm(t); }
-  /* Channel Up/Down page through the open list; digits and colour keys act only on Home. */
+  function norm() { S.stack.forEach(function (t) { var v = V[t.id]; if (v.norm) v.norm(t); }); }
+  /* Channel Up/Down page through the open list; digits and colour keys act only on Home.
+     While the launch screen shows, Back dismisses it and every other key waits. */
   function press(k) {
+    var t, v;
+    if (S.launching) { if (k === 'back') { endLaunch(); render(); } return; }
     norm();
-    var t = top(), v = V[t.id], previous = S.sel;
+    t = top(); v = V[t.id];
     if (k === 'pageup' || k === 'pagedown') { if (v.page) v.page(t, k === 'pageup' ? -1 : 1); }
     else if (!SHORTCUT.test(k) || t.id === 'home') v.key(t, k);
-    if (t.id === 'home' && (k === 'left' || k === 'right') && moveDockFocus(t, previous)) return;
     norm();
     render();
     syncRotation();
@@ -1186,59 +1170,34 @@
 
   /* ---------- Rendering ---------- */
   var $ = function (id) { return document.getElementById(id); };
-  var stage = $('stage'), homeEl = $('home'), caption = $('caption'), utilsEl = $('utils');
-  var utilFocusLabel = $('utilFocusLabel'), utilFocusKey = '', appFocusName = $('appFocusName');
-  var dock = $('dock'), shelf = $('shelf'), track = $('track'), plate = $('plate'), matScrim = $('matScrim'), dockEmpty = $('dockEmpty');
-  var cueL = $('cueL'), cueR = $('cueR');
-  var focusStatus = $('focusStatus'), sceneEl = $('scene'), appearanceEl = $('appearance'), appearanceRows = $('appearanceRows'), appearanceDesc = $('appearanceDesc');
-  var appearanceBack = $('appearanceBack'), appearanceTitle = $('appearanceTitle'), appearanceStatus = $('appearanceStatus');
-  var phPlate = $('phPlate'), phField = $('phField'), phList = $('phList'), phRows = $('phRows'), phEmpty = $('phEmpty');
-  var phPlates = [phPlate, $('phPlateAlt')], phFields = [phField, $('phFieldAlt')], photoPlateIndex = 0, photoPlateKey = null;
-  var utPlates = [$('utLens'), $('utLensAlt')], utFields = [$('utField'), $('utFieldAlt')], utPlateIndex = 0, utPlateKey = null;
-  var sheetEl = $('sheet'), sheetView = $('sheetView');
-  var IMG = { photo: $('photo'), mat: $('matImg'), bg: $('sheetBg'), field: $('phFieldImg'), fieldAlt: $('phFieldImgAlt'), utility: $('utFieldImg'), utilityAlt: $('utFieldImgAlt') };
-  var sheetKey = '', slotEls = {}, dockEdgeFrame = 0, dockEdgeUntil = 0, dockAnchorCenter = 960;
-  var appliedPalette = null, appliedPhoto = null, appliedFont = null, appliedFontMetrics = null;
+  var stage = $('stage'), homeEl = $('home'), caption = $('caption'), utilsEl = $('utils'), utilBtns = $('utilBtns'), utField = $('utField');
+  var dock = $('dock'), track = $('track'), plate = $('plate'), matScrim = $('matScrim'), appFocusName = $('appFocusName'), moveHint = $('moveHint'), placard = $('placard');
+  var phRows = $('phRows'), phPlates = [$('phPlate'), $('phPlateAlt')], phFields = [$('phField'), $('phFieldAlt')], photoPlateIndex = 0, photoPlateKey = null;
+  var sheetEl = $('sheet'), sheetView = $('sheetView'), overlaysEl = $('overlays'), launchEl = $('launch'), toastEl = $('toast'), focusStatus = $('focusStatus');
+  var IMG = { photo: $('photo'), mat: $('matImg'), bg: $('sheetBg'), field: $('phFieldImg'), fieldAlt: $('phFieldImgAlt'), utility: $('utFieldImg') };
+  var sheetKey = '', slots = {}, utilKey = '', focusName = '', appliedFont = null, appliedFontMetrics = null, appVersion = '';
 
-  /* Curated locked palettes keep the existing rendering path exactly. */
-  function applyAdaptiveInk(palette) {
-    var active = S.c.bg === 'photo' && palette && !palette.locked && palette.light && palette.tl && palette.tr && palette.br;
-    if (appliedPalette === palette && appliedPhoto === (S.c.bg === 'photo')) return !!active;
-    appliedPalette = palette; appliedPhoto = S.c.bg === 'photo';
-    ['tl', 'tr', 'br'].forEach(function (zone) {
-      var r = active ? palette[zone] : null;
-      var values = r ? { ink: r.ink, 'clock-ink': r.clockInk || r.ink, 'rest-ink': r.restInk, 'peer-ink': r.peerInk, rest: r.restAlpha, peer: r.peerAlpha, under: r.halo, shadow: r.shadow } : {};
-      ['ink', 'clock-ink', 'rest-ink', 'peer-ink', 'rest', 'peer', 'under', 'shadow'].forEach(function (key) {
-        var name = '--' + zone + '-' + key, value = values[key];
-        if (value !== undefined && value !== null) stage.style.setProperty(name, String(value));
-        else stage.style.removeProperty(name);
-      });
-    });
-    if (active && palette.light) stage.style.setProperty('--home-app-ink', palette.light);
-    else stage.style.removeProperty('--home-app-ink');
-    return !!active;
+  function keycap(c) { return '<span class="key">' + c + '</span>'; }
+  var KEYCAPS = { ok: keycap('OK'), hold: keycap('Hold OK'), back: keycap(icon('back', 20)), zero: keycap('0'), right: keycap(icon('right', 18)),
+    lr: keycap(icon('left', 18)) + keycap(icon('right', 18)), ud: keycap(icon('up', 18)) + keycap(icon('down', 18)) };
+  function legend(items) { return items.map(function (it) { return '<span class="legend-item">' + KEYCAPS[it[0]] + it[1] + '</span>'; }).join(''); }
+  function button(cls, z, i, action, name, inner, id) {
+    return '<div role="button" class="' + cls + '" data-z="' + z + '" data-i="' + i + '" data-action="' + esc(action) + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' aria-label="' + esc(name) + '">' + inner + '</div>';
   }
-  function inkRungClasses(palette, active) {
-    if (!active) return '';
-    return ['tl', 'tr', 'br'].map(function (zone) {
-      var rung = palette[zone].rung;
-      return ['light', 'mist', 'mist-high', 'dark', 'dark-halo'].indexOf(rung) >= 0 ? ' ink-' + zone + '-' + rung : '';
-    }).join('');
-  }
+
   function render() {
-    var t = top(), sheet = !!V[t.id].sheet, shown = wall(S.shown ? S.shown.wall : S.c.wall), palette = ADAPTIVE_INK[shown.id];
-    var adaptive = applyAdaptiveInk(palette), tr = adaptive && palette.tr ? palette.tr.pol : shown.ut.tr, br = adaptive && palette.br ? palette.br.pol : shown.ut.br;
-    stage.className = 'stage bg-' + S.c.bg + ' l-' + S.c.layout + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' u-' + S.c.controls + ' tone-' + shown.tone + ' tr-' + tr + ' br-' + br + wallClasses(shown) + inkRungClasses(palette, adaptive) + ' at-' + t.id + ' font-' + homeFont() + (homeFont() !== 'manrope' ? ' font-custom' : '') + (S.fontSwitch ? ' is-font-switch' : '') + (adaptive ? ' has-adaptive-ink adaptive-tl-' + palette.tl.pol : '') + (!adaptive && shown.clockInk ? ' has-clock-ink' : '') + (!adaptive && shown.dockClockInk ? ' has-dock-clock-ink' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (sheet ? ' is-sheet' : '') + (S.reflow ? ' is-reflow' : '');
-    if (!adaptive && shown.clockInk) stage.style.setProperty('--clock-ink', shown.clockInk);
-    else stage.style.removeProperty('--clock-ink');
-    if (!adaptive && shown.dockClockInk) stage.style.setProperty('--dock-clock-ink', shown.dockClockInk);
-    else stage.style.removeProperty('--dock-clock-ink');
+    var t = top(), b = base(), shown = wall(S.shown ? S.shown.wall : S.c.wall) || WALLS[0], font = homeFont();
+    stage.className = 'stage bg-' + S.c.bg + ' l-' + S.c.layout + ' m-' + (materialApplies() ? S.c.material : 'none') + ' f-' + S.c.focus + ' a-' + S.c.apps + ' u-' + S.c.controls
+      + ' tone-' + shown.tone + frostClass(shown) + ' at-' + b.id + (t !== b ? ' has-overlay ov-' + t.id : '') + ' font-' + font + (font !== 'manrope' ? ' font-custom' : '')
+      + (S.fontSwitch ? ' is-font-switch' : '') + (registeredMaterial(shown.id) ? ' registered-material' : '') + (S.reflow ? ' is-reflow' : '');
+    focusName = '';
     applyHomeFont(); applyShift();
-    if (t.id === 'picture') renderCaption(t, homeState(t));
-    else if (!sheet) renderHome(t);
-    renderSheet(t, sheet);
-    renderAppearance(t);
-    renderFocusStatus(t);
+    sheetEl.hidden = b.id !== 'apps' && b.id !== 'settings';
+    if (b.id !== 'apps') renderHome(b);
+    renderSheet(b);
+    renderOverlays();
+    renderLaunch(); renderToast();
+    if (focusStatus._text !== focusName) { focusStatus._text = focusName; focusStatus.textContent = focusName; }
   }
 
   /* Screen shift moves the whole Home layer with one transform. Glass fields counter-move by the
@@ -1250,34 +1209,39 @@
     if (x === shiftXY[0] && y === shiftXY[1] && !!s === shiftOn) return;
     shiftXY = [x, y]; shiftOn = !!s;
     homeEl.style.transform = s ? 'translate(' + x + 'px,' + y + 'px)' : '';
-    phFields.concat(utFields).forEach(function (el) { var p = el._placement; if (p) fieldTransform(el, p.x, p.y, p.width, p.height); });
+    phFields.concat([utField]).forEach(function (el) { var p = el._placement; if (p) fieldTransform(el, p.x, p.y, p.width, p.height); });
   }
+  // The Home typeface reaches the clock and the app names through variables; shifts are in em so one value serves every size.
   function applyHomeFont() {
-    var id = homeFont(), f = FONTS[id], primary = fontRole(id, 'primary'), ui = fontRole(id, 'ui'), metrics = fontMetrics[id];
+    var id = homeFont(), f = FONTS[id], primary = fontRole(id, 'primary'), ui = fontRole(id, 'ui'), metrics = fontMetrics[id], values;
     if (appliedFont === id && appliedFontMetrics === metrics) return;
     appliedFont = id; appliedFontMetrics = metrics;
-    var values = { 'display-family': '"' + f.family + '"', 'ui-family': '"' + ui.family + '"', 'primary-family': '"' + primary.family + '"', 'display-weight': f.display, 'ui-weight': ui.weight, 'primary-weight': primary.weight, 'clock-weight': f.clock,
-      'clock-shift': px(fontShift('clock', 48)), 'utility-shift': px(fontShift('ui', 28)), 'full-name-shift': px(fontShift('primary', 30)), 'clock-digit': px(metrics ? metrics.digitCell : 0) };
+    values = { 'display-family': '"' + f.family + '"', 'ui-family': '"' + ui.family + '"', 'primary-family': '"' + primary.family + '"', 'display-weight': f.display, 'ui-weight': ui.weight, 'primary-weight': primary.weight, 'clock-weight': f.clock,
+      'clock-shift': (fontShift('clock', 48) / 48).toFixed(4), 'display-shift': (fontShift('display', 76) / 76).toFixed(4), 'primary-shift': (fontShift('primary', 30) / 30).toFixed(4),
+      'clock-digit': metrics && metrics.digitCell ? (metrics.digitCell / 48).toFixed(4) : '.6' };
     Object.keys(values).forEach(function (key) { homeEl.style.setProperty('--font-' + key, String(values[key])); });
   }
 
-  function homeState(t) {
-    var hs = { zone: null, i: Math.max(0, ensureSel()), u: -1, items: S.c.home.map(function (id) { return { key: id, id: id }; }) };
-    if (isSettingsDetail(t)) hs.zone = 'preview';
-    else if (t.id === 'home') { hs.zone = t.f.zone; hs.u = t.f.u; }
-    return hs;
+  // What Home shows: live when it takes keys, held under an overlay, and a still preview inside Settings.
+  function homeState(b) {
+    var h = S.stack[0], s = b.id === 'settings' ? b : null, lift = h.lifted || s && s.lifted, order = lift ? lift.order : S.c.home, live = top() === h, sel, it;
+    ensureSel(); sel = S.sel;
+    // In Settings the preview marks the app the Home apps list has in focus.
+    if (s && s.f.cat === 'home' && s.f.zone === 'detail') { it = editorItems(s)[s.e.i]; if (it && it.kind === 'home') sel = it.id; }
+    return { items: order.map(function (id) { return { key: id, id: id }; }), i: Math.max(0, order.indexOf(sel)), u: h.f.u, live: live, preview: !!s,
+      zone: b.id === 'home' ? h.f.zone : b.id === 'settings' ? 'apps' : null, lifted: live && !!h.lifted };
   }
-
-  function renderHome(t) {
-    var hs = homeState(t);
-    renderCaption(t, hs);
+  function renderHome(b) {
+    var hs = homeState(b), g = null;
+    renderCaption();
     renderUtils(hs);
-    if (S.c.layout === 'list') renderList(hs);
-    else renderDock(hs);
-    renderAppFocusName(hs);
+    if (S.c.layout === 'list') renderList(hs); else g = renderDock(hs);
+    renderAppFocusName(hs, g);
+    renderMoveHint(hs, g);
+    if (b.id === 'picture') renderPlacard();
   }
 
-  // 12-hour has no AM/PM; 24-hour pads the hour (09:05). The date is built by hand, en-GB style: Tue 21 Oct.
+  // 12-hour has no AM/PM; 24-hour pads the hour (09:05). The date is built by hand: Wednesday 23 December.
   function clockText() {
     var d = new Date(), h = d.getHours(), m = d.getMinutes();
     h = S.c.clock === '24' ? (h < 10 ? '0' : '') + h : h % 12 || 12;
@@ -1289,204 +1253,101 @@
     if (!metrics || !metrics.digitCell) return text;
     return text.replace(/[0-9]/g, function (digit) { return '<span class="clock-digit">' + digit + '</span>'; });
   }
-  // The date sits under the clock; a List caption with a date starts higher so its full-name line stays above the first row.
-  function renderCaption(t, hs) {
-    var html = '<span class="clock">' + clockHtml() + '</span>' + (S.c.date === 'on' ? '<span class="cap-line clock-date">' + dateText() + '</span>' : '');
-    caption.className = 'caption' + (S.c.date === 'on' ? ' has-date' : '');
-    if (t.id !== 'picture' && S.c.apps !== 'icons' && hs.items[hs.i] && (S.c.layout === 'list' ? photoLabel(hs.items[hs.i].id).size < 88 || photoLabel(hs.items[hs.i].id).ellipsis : hs.zone === 'apps' && reducedDockLabel(hs.items[hs.i].id))) html += '<span class="cap-line full-name">' + esc(label(hs.items[hs.i].id)) + '</span>';
-    setHTML(caption, html);
+  function renderCaption() {
+    setHTML(caption, '<span class="clock">' + clockHtml() + '</span>' + (S.c.date === 'on' ? '<span class="clock-date">' + dateText() + '</span>' : ''));
+  }
+  function renderPlacard() {
+    var w = wall(S.wallShown || S.c.wall) || WALLS[0];
+    setHTML(placard, '<div class="placard-name">' + esc(w.name) + '</div><div class="placard-hint">' + keycap(icon('left', 16)) + keycap(icon('right', 16)) + '<span>Change photo. Any other button returns to Home.</span></div>');
   }
 
-  function utilBtn(z, i, action, inner, extra, name) {
-    return '<button type="button" tabindex="-1" class="u' + (extra || '') + '" data-z="' + z + '" data-i="' + i + '" data-action="' + action + '" aria-label="' + esc(name) + '"><span class="u-content">' + inner + '</span></button>';
-  }
+  /* Controls: one glass pill. Its field is registered to the pill's measured box, read again only
+     when the pill's content or place changes. */
   function renderUtils(hs) {
-    var html = '', style = S.c.controls, iconsOnly = style === 'icons', U = utils(), focused = null;
-    utilsEl.className = 'utils quiet-utils is-' + style + (hs.zone === 'util' ? ' is-awake' : '');
-    U.forEach(function (u, i) { html += utilBtn('util', i, 'util.' + u, icon(UTIL[u][1], '', true) + '<span class="u-label">' + UTIL[u][0] + '</span>', '', UTIL[u][0]); });
-    setHTML(utilsEl, html);
-    Array.prototype.forEach.call(utilsEl.querySelectorAll('.u'), function (b) {
-      var z = b.getAttribute('data-z'), focus = hs.zone === z && hs.u === Number(b.getAttribute('data-i'));
-      b.className = b.className.replace(/\s+is-focus/g, '') + (focus ? ' is-focus' : '');
-      if (focus) focused = b;
-    });
-    renderUtilFocusLabel(iconsOnly ? focused : null);
-    renderUtilityLens(focused, iconsOnly);
-  }
-  function renderUtilFocusLabel(button) {
-    var text, key, r, sr, scale, width, x;
-    if (!button) { utilFocusLabel.className = 'util-focus-label'; utilFocusKey = ''; return; }
-    text = S.err ? 'Not saved. OK tries again.' : button.getAttribute('aria-label');
-    key = button.getAttribute('data-action') + '|' + text + '|' + homeFont();
-    if (key !== utilFocusKey) {
-      utilFocusLabel.className = 'util-focus-label'; utilFocusLabel.textContent = text;
-      utilFocusLabel.offsetWidth;
-      utilFocusKey = key;
-    }
-    r = button.getBoundingClientRect(); sr = homeEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
-    width = Math.ceil(textWidth(text, 28, 500, -.2) + 8); x = (r.left + r.width / 2 - sr.left) / scale - width / 2;
-    if (S.c.layout === 'list') x = 1730 - width;
-    utilFocusLabel.style.width = width + 'px'; utilFocusLabel.style.left = clamp(x, 112, 1808 - width) + 'px';
-    utilFocusLabel.style.top = ((S.c.layout === 'list' ? (r.top + r.height / 2 - sr.top) / scale - 19 : 140) + fontShift('ui', 28)) + 'px';
-    utilFocusLabel.className = 'util-focus-label is-on';
-  }
-  function renderUtilityLens(button, iconsOnly) {
-    var r, label, sr, scale, x, y, width, key, el;
-    if (!button || S.c.focus !== 'glass') {
-      utPlates.forEach(function (plateEl) { plateEl.className = 'ph-plate ut-lens is-outgoing'; });
-      utPlateKey = null;
-      return;
-    }
-    // Measured in Home coordinates, which screen shift moves as one layer.
-    r = button.getBoundingClientRect(); sr = homeEl.getBoundingClientRect(); scale = sr.width / 1920 || 1;
-    y = (r.top - sr.top) / scale + 2;
-    if (S.c.layout === 'list') {
-      label = iconsOnly ? utilFocusLabel : button.querySelector('.u-label');
-      x = (label.getBoundingClientRect().left - sr.left) / scale - 24;
-      width = 1800 - x;
-    } else {
-      // Dock icons keep a fixed lens; the separate caption cannot overlap its neighbours.
-      x = (r.left - sr.left) / scale; width = r.width / scale;
-    }
-    key = button.getAttribute('data-action') + '|' + x + '|' + y + '|' + width;
-    if (key !== utPlateKey) {
-      utPlates[utPlateIndex].className = 'ph-plate ut-lens is-outgoing';
-      utPlateIndex = 1 - utPlateIndex; el = utPlates[utPlateIndex];
-      el.className = 'ph-plate ut-lens is-preparing';
-      el.style.width = width + 'px'; el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
-      fieldTransform(utFields[utPlateIndex], x, y, width, 60);
-      el.offsetWidth;
-      utPlateKey = key;
-    }
-    fieldTransform(utFields[utPlateIndex], x, y, width, 60);
-    utPlates[utPlateIndex].className = 'ph-plate ut-lens is-current on-focus';
-  }
-  function renderAppFocusName(hs) {
-    var it = hs.items[hs.i], width, x, y, placement;
-    if (S.c.apps !== 'icons' || hs.zone !== 'apps' || !it) { appFocusName.className = 'app-focus-name'; return; }
-    appFocusName.textContent = label(it.id);
-    width = Math.min(S.c.layout === 'list' ? 1056 : 1640, Math.ceil(textWidth(label(it.id), S.c.layout === 'list' ? 40 : 36, 500, -.6, 'primary') + 8));
-    appFocusName.style.width = width + 'px';
-    if (S.c.layout === 'list') {
-      x = 280; placement = phFields[photoPlateIndex]._placement;
-      y = placement.y + placement.height / 2 - 24;
-    } else {
-      x = clamp(dockAnchorCenter - width / 2, 140, 1780 - width); y = 932;
-    }
-    appFocusName.style.left = x + 'px'; appFocusName.style.top = (y + fontShift('primary', S.c.layout === 'list' ? 40 : 36)) + 'px';
-    appFocusName.className = 'app-focus-name is-on';
+    var html = UTILS.map(function (id, i) {
+      var on = hs.zone === 'util' && i === hs.u, focus = on && hs.live, name = UTIL[id][0];
+      if (focus) focusName = name;
+      return '<div role="button" class="cbtn' + (focus ? ' is-focus' : on ? ' is-open' : '') + '"' + (hs.zone === null || hs.preview ? '' : ' data-z="util" data-i="' + i + '" data-action="util.' + id + '"')
+        + ' aria-label="' + name + '">' + icon(UTIL[id][1], 28) + '<span class="cbtn-label">' + name + '</span></div>';
+    }).join(''), key = html + '|' + S.c.layout + '|' + S.c.controls + '|' + fontsReady;
+    setHTML(utilBtns, html);
+    if (key === utilKey) return;
+    utilKey = key;
+    fieldTransform(utField, utilsEl.offsetLeft, utilsEl.offsetTop, utilsEl.offsetWidth, utilsEl.offsetHeight);
   }
 
+  /* Dock: every Home app is visible at once, so the tile width narrows as the dock fills. */
   function dockGeom(n) {
-    var m = DOCK_MODES[S.c.apps], vis = Math.max(1, Math.min(5, n)), shelfW = vis * m.pitch - 8, w = shelfW + 32;
-    var broad = n > 5;
-    if (n < 0) { w = 912; shelfW = 880; }
-    else if (broad) { w = 1728; shelfW = 1696; }
-    return { x: Math.round((1920 - w) / 2), y: 908 - m.th - 32, h: m.th + 32, w: w, shelf: shelfW, vis: vis, broad: broad, empty: n < 0, tw: m.tw, th: m.th, pitch: m.pitch };
+    var tw = S.c.apps === 'icons' ? 148 : n <= 6 ? 216 : n === 7 ? 204 : n === 8 ? 196 : 184, th = S.c.apps === 'both' ? 166 : S.c.apps === 'icons' ? 132 : 96;
+    var w = n * tw + (n - 1) * 4 + 24, h = th + 24;
+    return { tw: tw, th: th, pitch: tw + 4, w: w, h: h, x: Math.round((1920 - w) / 2), y: 1080 - 60 - h };
   }
-  /* Up to five apps: centred, and the window moves one tile when focus passes an edge.
-     Broad (six or more): keep a 148px glimpse of the neighbour. */
-  function dockOffset(n, i, g) {
-    var off, left, first, glimpse = g.tw / 2;
-    if (g.broad) {
-      off = scroll.off * g.pitch; left = i * g.pitch;
-      if (left - off < (i > 0 ? glimpse : 0)) off = left - (i > 0 ? glimpse : 0);
-      if (left + g.tw - off > g.shelf - (i < n - 1 ? glimpse : 0)) off = left + g.tw - g.shelf + (i < n - 1 ? glimpse : 0);
-      off = clamp(off, 0, Math.max(0, n * g.pitch - 8 - g.shelf));
-      if (!S.reflow) { scroll.off = off / g.pitch; scroll.first = Math.round(scroll.off); }
-      return off;
-    }
-    first = clamp(scroll.first, 0, Math.max(0, n - g.vis));
-    if (i < first) first = i;
-    if (i > first + g.vis - 1) first = i - g.vis + 1;
-    if (!S.reflow) { scroll.first = first; scroll.off = first; }
-    return first * g.pitch;
+  function dockTileHtml(a, g, size) {
+    var name = '<span class="tile-name" style="max-width:' + (g.tw - 20) + 'px;font-size:' + size + 'px">' + esc(nameOf(a)) + '</span>';
+    if (S.c.apps === 'text') return name;
+    if (S.c.apps === 'icons') return appMark(a, 108, 84, 68);
+    return appMark(a, Math.min(g.tw - 44, 150), 76, 62) + name;
   }
-  function dockTileHtml(a) {
-    var body = S.c.apps === 'text' ? '' : appMark(a, S.c.apps === 'icons' ? 136 : 120, S.c.apps === 'icons' ? 88 : 72, S.c.apps === 'icons' ? 72 : 58);
-    return body + (S.c.apps === 'icons' ? '' : '<span class="label" style="font-size:' + dockLabelSize(a.id) + 'px;top:' + ((S.c.apps === 'text' ? 28 : 128) + fontShift('primary', dockLabelSize(a.id))) + 'px"><span class="label-ink">' + esc(nameOf(a)) + '</span></span>');
-  }
-  /* A wide label can reach the shelf before its icon. Check the rendered icon box,
-     including during the track's transition, so both disappear together. */
-  function syncDockEdges() {
-    var broad = S.c.layout === 'dock', clip = shelf.getBoundingClientRect(), changes = [];
-    Array.prototype.forEach.call(track.querySelectorAll('.tile'), function (tile) {
-      var content = tile.querySelector(S.c.apps === 'text' ? '.label-ink' : '.mark'), r = content ? content.getBoundingClientRect() : null;
-      var outside = broad && r && (r.right <= clip.left || r.left >= clip.right);
-      var cls = tile.className.replace(/\s+is-outside-icon/g, '') + (outside ? ' is-outside-icon' : '');
-      if (tile.className !== cls) changes.push({ tile: tile, cls: cls });
-    });
-    changes.forEach(function (change) { change.tile.className = change.cls; });
-  }
-  function trackDockEdges() {
-    dockEdgeFrame = 0;
-    if (S.c.layout !== 'dock') return;
-    syncDockEdges();
-    if (Date.now() < dockEdgeUntil) dockEdgeFrame = window.requestAnimationFrame(trackDockEdges);
-  }
-
-  // A move inside a stationary shelf only changes focus. Keep the full
-  // render for scrolling, including the edge clipping during the transition.
-  function moveDockFocus(t, previous) {
-    var hs, g, off;
-    if (t.f.zone !== 'apps' || S.c.layout !== 'dock' || S.err || S.press || S.reflow) return false;
-    if (previous === S.sel) return true;
-    hs = homeState(t); g = dockGeom(hs.items.length); off = scroll.off * g.pitch;
-    if (dockOffset(hs.items.length, hs.i, g) !== off) return false;
-    track._k[previous].classList.remove('is-focus');
-    track._k[S.sel].classList.add('is-focus');
-    plate.style.transform = 'translate3d(' + (hs.i * g.pitch) + 'px,0,0)';
-    dockAnchorCenter = g.x + 16 + hs.i * g.pitch - off + g.tw / 2;
-    renderCaption(t, hs);
-    renderAppFocusName(hs);
-    return true;
-  }
-
   function renderDock(hs) {
-    var items = hs.items, n = items.length, empty = !n, g = dockGeom(empty ? -1 : n), oldTransform = track.style.transform;
-    var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), off = empty ? 0 : dockOffset(n, anchor, g);
-    var tileFocus = hs.zone === 'apps', tileSel = hs.zone === 'util' || hs.zone === 'preview';
-
-    dock.className = 'dock' + (empty ? ' is-empty' : '');
+    var items = hs.items, n = items.length, g = dockGeom(n), focusOn = (hs.live || hs.preview) && hs.zone === 'apps';
     dock.style.left = g.x + 'px'; dock.style.top = g.y + 'px'; dock.style.width = g.w + 'px'; dock.style.height = g.h + 'px';
-    dock.style.setProperty('--tile-w', g.tw + 'px'); dock.style.setProperty('--tile-h', g.th + 'px'); dock.style.setProperty('--dock-h', g.h + 'px');
-    dockAnchorCenter = g.x + 16 + anchor * g.pitch - off + g.tw / 2;
     IMG.mat.style.left = (-g.x - shiftXY[0]) + 'px'; IMG.mat.style.top = (-g.y - shiftXY[1]) + 'px';
     IMG.mat.style.transformOrigin = (960 + shiftXY[0]) + 'px ' + (g.y + shiftXY[1] + g.h / 2) + 'px';
     matScrim.style.left = (-g.x - shiftXY[0]) + 'px'; matScrim.style.top = (SCRIM_Y - g.y - shiftXY[1]) + 'px';
-    matScrim.style.transformOrigin = (960 + shiftXY[0]) + 'px ' + (g.y + shiftXY[1] + g.h / 2 - SCRIM_Y) + 'px';
-    shelf.style.width = g.shelf + 'px';
-    shelf.className = 'shelf' + (g.broad && off > 0 ? ' fade-l' : '') + (g.broad && off + g.shelf < n * g.pitch - 8 ? ' fade-r' : '');
-
     keyed(track, items, function (el, it, i) {
-      var a = app(it.id), focus = tileFocus && i === anchor, sel = tileSel && i === anchor;
-      setContent(el, it.id + '|' + nameOf(a) + '|' + dockLabelSize(it.id) + '|' + S.c.bg + '|' + S.c.apps + '|' + homeFont(), '<span class="tile-content">' + dockTileHtml(a) + '</span>');
-      el.className = 'tile' + (focus ? ' is-focus' : '') + (sel ? ' is-sel' : '') + (S.press === it.id ? ' is-press' : '');
-      el.style.transform = 'translate3d(' + (i * g.pitch) + 'px,0,0)';
+      var a = app(it.id), size = dockLabel(it.id, g.tw), at = i === hs.i, lifted = hs.lifted && at, focus = focusOn && at;
+      setContent(el, [it.id, nameOf(a), size, g.tw, S.c.bg, S.c.apps, homeFont()].join('|'), '<span class="tile-content">' + dockTileHtml(a, g, size) + '</span>');
+      el.className = 'tile' + (lifted ? ' is-focus is-lift' : focus ? ' is-focus' : at && hs.zone !== null ? ' is-held' : '');
+      el.style.width = g.tw + 'px'; el.style.height = g.th + 'px';
+      el.style.transform = 'translate3d(' + (12 + i * g.pitch) + 'px,12px,0)';
       el.setAttribute('role', 'button'); el.setAttribute('aria-label', nameOf(a));
-      attrs(el, 'app', i, 'home.app.' + it.id);
+      if (hs.preview) { el.removeAttribute('data-z'); el.removeAttribute('data-action'); } else attrs(el, 'app', i, 'home.app.' + it.id);
+      if (focus) focusName = nameOf(a);
     });
-    track.style.transform = 'translate3d(' + (-off) + 'px,0,0)';
-    syncDockEdges();
-    if (g.broad && oldTransform !== track.style.transform) {
-      dockEdgeUntil = Date.now() + 140;
-      if (!dockEdgeFrame) dockEdgeFrame = window.requestAnimationFrame(trackDockEdges);
-    }
-    plate.className = 'plate' + (empty || hs.zone === null ? '' : tileFocus ? ' on-focus' : tileSel ? ' on-sel' : '');
-    plate.style.transform = 'translate3d(' + (anchor * g.pitch) + 'px,0,0)';
-
-    cueL.style.left = (g.x - 72) + 'px'; cueR.style.left = (g.x + g.w + 24) + 'px';
-    cueL.style.top = cueR.style.top = (g.y + g.h / 2 - 24) + 'px';
-    cueL.className = 'cue' + (!g.broad && !empty && scroll.first > 0 ? ' is-on' : '');
-    cueR.className = 'cue' + (!g.broad && !empty && scroll.first + g.vis < n ? ' is-on' : '');
-    setHTML(dockEmpty, empty ? emptyHtml(hs) : '');
+    plate.style.width = g.tw + 'px'; plate.style.height = g.th + 'px';
+    plate.style.transform = 'translate3d(' + (12 + hs.i * g.pitch) + 'px,12px,0)';
+    plate.className = 'plate' + (hs.lifted ? ' is-lift' : focusOn ? ' is-on' : hs.zone !== null ? ' is-held' : '');
+    return g;
   }
-  function emptyHtml(hs) {
-    return '<p>No apps on Home</p><button type="button" tabindex="-1" class="btn' + (hs.zone === 'empty' ? ' is-focus' : '') + '" data-z="empty" data-i="0" data-action="home.add-apps">' + icon('plus') + '<span>Add apps</span></button>';
+  // With icons alone, the app in focus shows its name: above its dock tile, or beside its list row.
+  function renderAppFocusName(hs, g) {
+    var it = hs.items[hs.i], on = S.c.apps === 'icons' && (hs.live || hs.preview) && hs.zone === 'apps' && !!it, s = appFocusName.style;
+    appFocusName.className = 'app-focus-name' + (on ? ' is-on' : '');
+    if (!on) return;
+    if (appFocusName._text !== label(it.id)) { appFocusName._text = label(it.id); appFocusName.textContent = label(it.id); }
+    if (g) { s.left = (g.x + 12 + hs.i * g.pitch + g.tw / 2) + 'px'; s.top = (g.y - 54 - (hs.lifted ? 14 : 0)) + 'px'; s.transform = 'translateX(-50%)'; }
+    else { s.left = (PH_X + 180) + 'px'; s.top = (PH_TOP + PH_PAD + (hs.i - scroll.photo) * PH_PITCH + PH_PITCH / 2 - 15) + 'px'; s.transform = ''; }
+  }
+  function renderMoveHint(hs, g) {
+    var s = moveHint.style;
+    moveHint.className = 'movehint' + (hs.lifted ? ' is-on' : '');
+    if (!hs.lifted) return;
+    setHTML(moveHint, '<span class="legend">' + legend([[g ? 'lr' : 'ud', 'Move'], ['ok', 'Place'], ['back', 'Cancel']]) + '</span>');
+    if (g) { s.left = '960px'; s.top = (g.y - 104 - (S.c.apps === 'icons' ? 54 : 0)) + 'px'; s.transform = 'translateX(-50%)'; }
+    else { s.left = '96px'; s.top = '84px'; s.transform = ''; }
   }
 
-  /* Each plate keeps a stationary, stage-registered field while its opacity changes.
-     Reuse the hidden group for the next label; never animate plate width or position. */
+  /* List: large names down the left. One glass plate follows the focus; two plates crossfade so
+     neither has to resize in view. */
+  function renderList(hs) {
+    var items = hs.items, n = items.length, at = hs.i, focusOn = (hs.live || hs.preview) && hs.zone === 'apps', first, state;
+    first = clamp(clamp(scroll.photo, at - PH_VISIBLE + 2, at - 1), 0, Math.max(0, n - PH_VISIBLE));
+    scroll.photo = first;
+    keyed(phRows, items, function (row, it, i) {
+      var a = app(it.id), size = listLabel(it.id).size, lifted = hs.lifted && i === at, focus = focusOn && i === at, body = '';
+      if (S.c.apps !== 'text') body += '<span class="ph-ico">' + appMark(a, 96, 72, 60) + '</span>';
+      if (S.c.apps !== 'icons') body += '<span class="ph-name' + (size < 76 ? ' is-small' : '') + '">' + esc(nameOf(a)) + '</span>';
+      setContent(row, [it.id, nameOf(a), size, S.c.bg, S.c.apps, homeFont()].join('|'), '<span class="ph-group">' + body + '</span>');
+      row.className = 'ph-row' + (lifted ? ' is-focus is-lift' : focus ? ' is-focus' : i === at && hs.zone !== null ? ' is-held' : '');
+      row.style.transform = 'translate3d(0,' + (i * PH_PITCH) + 'px,0)';
+      row.setAttribute('role', 'button'); row.setAttribute('aria-label', nameOf(a));
+      if (hs.preview) { row.removeAttribute('data-z'); row.removeAttribute('data-action'); } else attrs(row, 'app', i, 'home.app.' + it.id);
+      if (focus) focusName = nameOf(a);
+    });
+    phRows.style.transform = 'translate3d(0,' + (-first * PH_PITCH) + 'px,0)';
+    state = hs.zone === null || !n ? '' : hs.lifted ? 'on-focus is-lift' : S.c.focus !== 'glass' ? '' : focusOn ? 'on-focus' : 'on-sel';
+    renderPhotoPlate(items[at] ? items[at].id : '', items[at] ? listPlateWidth(items[at].id) : 360, 100, PH_TOP + PH_PAD + 8 + (at - first) * PH_PITCH, state);
+  }
   function renderPhotoPlate(id, width, height, y, state) {
     var key = id + '|' + width + '|' + height + '|' + y, plateEl, fieldEl;
     if (key !== photoPlateKey) {
@@ -1496,11 +1357,11 @@
       plateEl.className = 'ph-plate is-preparing';
       plateEl.style.width = width + 'px'; plateEl.style.height = height + 'px';
       plateEl.style.transform = 'translate3d(0,' + y + 'px,0)';
-      fieldTransform(fieldEl, 112, y, width, height);
+      fieldTransform(fieldEl, PH_X, y, width, height);
       plateEl.offsetWidth; // Establish zero opacity before the incoming crossfade.
       photoPlateKey = key;
     }
-    fieldTransform(phFields[photoPlateIndex], 112, y, width, height);
+    fieldTransform(phFields[photoPlateIndex], PH_X, y, width, height);
     phPlates[photoPlateIndex].className = 'ph-plate is-current' + (state ? ' ' + state : '');
   }
   // x and y are Home coordinates; the screen shift is added so the field stays registered to the stage.
@@ -1510,307 +1371,280 @@
     el.style.transformOrigin = (sx + width / 2) + 'px ' + (sy + height / 2) + 'px';
     el.style.transform = 'translate3d(' + (-sx) + 'px,' + (-sy) + 'px,0)' + (S.c.bg === 'photo' && S.c.material === 'tint' && !REDUCED_MOTION ? ' scale(1.04)' : '');
   }
-  function renderList(hs) {
-    var items = hs.items, n = items.length, anchor = clamp(hs.i, 0, Math.max(0, n - 1)), first, plateState;
-    var rowFocus = hs.zone === 'apps', remembered = hs.zone === 'util' || hs.zone === 'preview';
-    first = clamp(scroll.photo, anchor - 3, anchor - 1);
-    first = clamp(first, 0, Math.max(0, n - PH_FULL));
-    scroll.photo = first;
-    phList.style.height = PH_HEIGHT + 'px';
-    phRows.style.top = '148px';
-    keyed(phRows, items, function (row, it, i) {
-      var typography = photoLabel(it.id), a = app(it.id), markImage, body = '';
-      if (S.c.apps !== 'text') body += appMark(a, S.c.apps === 'icons' ? 88 : 84, S.c.apps === 'icons' ? 88 : 64, S.c.apps === 'icons' ? 72 : 54);
-      if (S.c.apps !== 'icons') body += '<span class="ph-name" style="font-size:' + typography.size + 'px;top:' + typography.top + 'px">' + esc(nameOf(a)) + '</span>';
-      setContent(row, it.id + '|' + nameOf(a) + '|' + typography.size + '|' + S.c.bg + '|' + S.c.apps + '|' + homeFont(), '<span class="ph-group">' + body + '</span>');
-      markImage = row.querySelector('.mark img');
-      if (markImage) {
-        markImage.onerror = function () { this.style.visibility = 'hidden'; };
-        if (markImage.complete && !markImage.naturalWidth) markImage.style.visibility = 'hidden';
+
+  /* Sheets: a frame is built once per view; the fill functions update it in place, so focus
+     and scrolling move by class and transform instead of rebuilding. */
+  function renderSheet(b) {
+    if (b.id !== 'apps' && b.id !== 'settings') return;
+    if (sheetKey !== b.id) {
+      sheetKey = b.id;
+      sheetView.setAttribute('aria-label', b.id === 'apps' ? 'All apps' : 'Settings');
+      if (b.id === 'apps') {
+        sheetView.innerHTML = '<h1 class="aa-title">All apps</h1><div class="aa-sub"></div><div class="gridwin"><div class="grid"><div class="g-heads"></div></div></div><div class="aa-state"></div>'
+          + '<div class="legend aa-legend"></div>';
+        slots = { legend: sheetView.querySelector('.aa-legend'), sub: sheetView.querySelector('.aa-sub'), grid: sheetView.querySelector('.grid'), heads: sheetView.querySelector('.g-heads'), state: sheetView.querySelector('.aa-state') };
+      } else {
+        sheetView.innerHTML = '<div class="console"><div class="rail"><h1>Settings</h1>' + CATS.map(function (c, i) {
+          return button('cat', 'cat', i, 'settings.group.' + c.id, c.name, icon(c.icon, 28) + '<span>' + c.name + '</span>', c.id);
+        }).join('') + '<div class="rail-foot"></div></div><div class="detail"></div></div><div class="pmeta"></div><div class="legend set-legend"></div>';
+        slots = { cats: sheetView.querySelectorAll('.cat'), foot: sheetView.querySelector('.rail-foot'), detail: sheetView.querySelector('.detail'), pmeta: sheetView.querySelector('.pmeta'), legend: sheetView.querySelector('.set-legend') };
       }
-      row.className = 'ph-row' + (rowFocus && i === anchor ? ' is-focus' : '') + (remembered && i === anchor ? ' is-sel' : '') + (S.press === it.id ? ' is-press' : '');
-      row.style.height = PH_PITCH + 'px';
-      row.style.transform = 'translate3d(0,' + (i * PH_PITCH) + 'px,0)';
-      row.setAttribute('role', 'button'); row.setAttribute('aria-label', nameOf(a));
-      attrs(row, 'app', i, 'home.app.' + it.id);
-    });
-    phRows.style.transform = 'translate3d(0,' + (-first * PH_PITCH) + 'px,0)';
-    plateState = !n || hs.zone === null ? '' : S.c.focus === 'glass' && rowFocus ? 'on-focus' : S.c.focus === 'glass' && remembered ? 'on-sel' : '';
-    renderPhotoPlate(items[anchor] ? items[anchor].id : '', items[anchor] ? listPlateWidth(items[anchor].id) : 360, 134, PH_TOP + 1 + (anchor - first) * PH_PITCH, plateState);
-    phEmpty.className = 'ph-empty' + (!n ? ' is-on' : '');
-    setHTML(phEmpty, !n ? emptyHtml(hs) : '');
+    }
+    if (b.id === 'apps') fillApps(b); else fillSettings(b);
   }
 
-  /* Sheets: a frame is built once per view/mode; fill() updates its slots. Persistent
-     scrollers let transforms animate. */
-  function renderSheet(t, sheet) {
-    var v = V[t.id], key;
-    sheetEl.hidden = !(sheet || isSettingsDetail(t));
-    sheetView.hidden = !sheet;
-    if (sheet) sheetView.setAttribute('aria-modal', 'true');
-    else sheetView.removeAttribute('aria-modal');
-    sceneEl.setAttribute('aria-hidden', sheet || isSettingsDetail(t) ? 'true' : 'false');
-    if (!sheet) { sheetView.innerHTML = ''; sheetKey = ''; return; }
-    key = t.id + '|' + (t.mode || '') + '|' + S.c.bg;
-    if (key !== sheetKey) {
-      sheetView.innerHTML = FRAMES[t.id](t);
-      sheetKey = key; slotEls = {};
-      Array.prototype.forEach.call(sheetView.querySelectorAll('[data-slot]'), function (el) { slotEls[el.getAttribute('data-slot')] = el; });
-    }
-    if (t.id !== 'message') FILLS[t.id](t, slotEls);
-  }
-  function renderAppearance(t) {
-    appearanceEl.hidden = !isSettingsDetail(t);
-    if (appearanceEl.hidden) { appearanceEl.removeAttribute('aria-modal'); return; }
-    appearanceEl.setAttribute('aria-modal', 'true');
-    if (t.id === 'wallpaper') { renderWallpaper(t); return; }
-    V.appearance.norm(t);
-    appearanceEl.className = 'appearance detail-' + t.group;
-    appearanceRows.className = 'appearance-rows';
-    appearanceTitle.textContent = DETAIL_NAMES[t.group];
-    var at = detailLocation(t), selected = at.item, error = S.lookError, status = '', hint;
-    function command(item, inner, cls) {
-      var applied = item.axis && S.c[item.axis] === item.value;
-      var loading = !!(item.axis && S.pending && S.pending.target[item.axis] === item.value && S.pending.row === item.axis);
-      return '<button type="button" tabindex="-1" class="setting-choice' + (cls ? ' ' + cls : '') + (t.f.action === item.action ? ' is-focus' : '') + (item.disabled ? ' is-disabled' : '') + (applied ? ' is-applied' : '') + (loading ? ' is-loading' : '') + '"'
-        + (item.axis ? ' role="radio" aria-checked="' + !!applied + '"' : '') + ' aria-label="' + esc(item.axis && item.value === 'both' ? 'Icons and text' : item.label) + '" aria-disabled="' + !!item.disabled + '" aria-busy="' + loading + '"'
-        + ' data-z="detail" data-i="0" data-id="' + item.action + '" data-action="' + item.action + '">' + inner
-        + (item.axis ? '<span class="setting-tick" aria-hidden="true">' + (applied ? icon('check') : '') + '</span>' : '') + '</button>';
-    }
-    setHTML(appearanceBack, command({ action: 'settings.back', label: t.group === 'rotation' ? 'Background' : 'Settings' }, icon('left') + '<span>' + (t.group === 'rotation' ? 'Background' : 'Settings') + '</span>', 'setting-back'));
-    setHTML(appearanceRows, detailSections(t).map(function (section) {
-      return '<section class="setting-section' + (section.horizontal ? ' is-horizontal' : '') + ' section-' + section.id + '">'
-        + (section.title ? '<h3 class="setting-label" id="setting-' + section.id + '">' + section.title + '</h3>' : '')
-        + '<div class="setting-options"' + (section.items[0].axis ? ' role="radiogroup" aria-label="' + esc(section.title || LOOK_NAMES[section.id] || DETAIL_NAMES[t.group]) + '"' : '') + '>'
-        + section.items.map(function (item) {
-          var swatch = item.axis === 'bg', body = '';
-          if (swatch || item.thumbnail) body += item.value === 'light' || item.value === 'dark'
-            ? '<span class="setting-swatch swatch-' + item.value + '" aria-hidden="true"></span>'
-            : '<img class="setting-swatch" src="' + WP + S.c.wall + '-thumb.jpg" alt="">';
-          body += '<span class="setting-copy"><span class="setting-name">' + esc(item.label) + '</span>'
-            + (item.description ? '<span class="setting-description">' + esc(item.description) + '</span>' : '') + '</span>';
-          if (!item.axis) body += icon('right', 'setting-forward');
-          return command(item, body, item.description ? 'has-description' : '');
-        }).join('') + '</div>'
-        + (section.reason ? '<p class="setting-reason">' + esc(section.reason) + '</p>' : '') + '</section>';
-    }).join(''));
-    if (S.pending) status = '<p>Loading ' + esc(S.pending.row === 'font' ? FONTS[S.pending.target.font].name : 'your choice') + '…</p><p>Back cancels this change.</p>';
-    else if (error) {
-      status = '<p class="setting-error">' + (error.type === 'save' ? 'Couldn’t save this change.' : error.type === 'font' ? 'Couldn’t load ' + esc(FONTS[error.font].name) + '.' : 'Couldn’t load this appearance.') + ' Your current choice is kept.</p>'
-        + command({ action: 'settings.retry', label: 'Try again' }, '<span>Try again</span>', 'setting-retry');
-    }
-    setHTML(appearanceStatus, status);
-    hint = selected.disabled ? '' : selected.action === 'settings.back' ? 'Return to ' + (t.group === 'rotation' ? 'Background' : 'Settings') : selected.action === 'settings.retry' ? 'Retry this change' : selected.axis ? 'Apply selected setting' : selected.action === 'background.wallpaper' ? 'Choose a wallpaper' : selected.action === 'background.rotation' ? 'Choose a rotation interval' : selected.action === 'picture.start' ? 'Show the photo full screen' : 'Open on the TV';
-    setHTML(appearanceDesc, hint ? '<span class="remote-key">OK</span><span>' + esc(hint) + '</span>' : '');
-  }
-  function renderWallpaper(t) {
-    V.wallpaper.norm(t);
-    appearanceEl.className = 'appearance detail-wallpaper';
-    appearanceTitle.textContent = 'Wallpaper';
-    appearanceRows.className = 'appearance-rows wallpaper-picker';
-    setHTML(appearanceBack, '<button type="button" tabindex="-1" class="setting-choice setting-back' + (t.f.zone === 'back' ? ' is-focus' : '') + '" data-z="wall-back" data-action="wallpaper.back">' + icon('left') + '<span>Background</span></button>');
-    setHTML(appearanceRows, '<div class="wallpaper-edge wallpaper-before" aria-hidden="true">' + icon('up') + '</div><div class="wallpaper-list" role="radiogroup" aria-label="Wallpaper"><div class="wallpaper-rows"></div></div><div class="wallpaper-edge wallpaper-after" aria-hidden="true">' + icon('down') + '</div>');
-    var rows = appearanceRows.querySelector('.wallpaper-rows'), shown = wall(S.wallShown) || wall(S.c.wall), candidate = WALLS[t.i], status, note, hint;
-    keyed(rows, WALLS.map(function (w) { return { key: w.id, wall: w }; }), function (row, item, i) {
-      var visible = i >= t.top && i < t.top + WALL_VISIBLE, w = item.wall, image;
-      setContent(row, w.id + '|' + visible, '<span class="wallpaper-thumb">' + (visible ? '<img src="' + WP + w.id + '-thumb.jpg" alt="">' : '') + '</span><span class="setting-copy"><span class="setting-name">' + esc(w.name) + '</span></span><span class="setting-tick" aria-hidden="true"></span>');
-      row.className = 'setting-choice wallpaper-choice' + (t.f.zone === 'photo' && t.i === i ? ' is-focus' : '') + (w.id === S.c.wall ? ' is-applied' : '');
-      row.style.transform = 'translate3d(0,' + (i * WALL_ROW) + 'px,0)'; row.style.visibility = visible ? 'visible' : 'hidden';
-      row.setAttribute('role', 'radio'); row.setAttribute('tabindex', '-1'); row.setAttribute('aria-label', w.name);
-      row.setAttribute('aria-checked', String(w.id === S.c.wall)); row.setAttribute('aria-posinset', String(i + 1)); row.setAttribute('aria-setsize', String(WALLS.length));
-      row.setAttribute('aria-busy', String(t.previewDue === w.id || S.wallPending === w.id));
-      attrs(row, 'wall-choice', i, 'wallpaper.choose.' + w.id);
-      setHTML(row.querySelector('.setting-tick'), w.id === S.c.wall ? icon('check') : '');
-      image = row.querySelector('img');
-      if (image && !image._wallBound) {
-        image._wallBound = true;
-        image.onerror = function () { this.parentNode.className = 'wallpaper-thumb is-missing'; };
-        if (image.complete && !image.naturalWidth) image.onerror();
-      }
+  function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+  function fillApps(t) {
+    var L = gridLayout(), cells = L.cells, active = top() === t, c = cells[t.f.i], inputs = 0, state = '', s = t.scroll || 0;
+    cells.forEach(function (cell) { if (cell.input) inputs++; });
+    if (catalog.error) {
+      state = '<h2>Couldn’t read the TV’s apps</h2><p>' + esc(catalog.error) + '</p>' + button('dbtn' + (active ? ' is-focus' : ''), 'retry', 0, 'apps.retry', 'Try again', 'Try again');
+      if (active) focusName = 'Try again';
+    } else if (!catalog.loaded) state = '<h2>Finding your apps</h2><p>Asking the TV for its apps and inputs.</p>';
+    else if (!cells.length) state = '<h2>No apps found</h2><p>The TV did not list any apps.</p>';
+    setHTML(slots.state, state); slots.state.hidden = !state;
+    setHTML(slots.sub, state ? '' : '<span>' + plural(cells.length - inputs, 'app') + ' and ' + plural(inputs, 'input') + '</span><span class="aa-key"><span class="gt-pin">' + icon('check', 18) + '</span>On Home · ' + S.c.home.length + ' of ' + CAP + '</span>');
+    setHTML(slots.legend, legend(state ? (catalog.error ? [['ok', 'Try again'], ['back', 'Home']] : [['back', 'Home']]) : [['ok', 'Open'], ['hold', 'Add to Home, rename'], ['back', 'Home']]));
+    setHTML(slots.heads, L.heads.map(function (h) { return '<div class="eyebrow g-head" style="top:' + h.y + 'px">' + h.name + '</div>'; }).join(''));
+    // Keep the focused row, and its section heading when it is the first row, inside the window.
+    if (c) s = clamp(s, c.y + 208 - GRID_VIEW, c.y - (c.first ? GRID_HEAD : 18));
+    t.scroll = clamp(s, 0, Math.max(0, L.height - GRID_GAP + 18 - GRID_VIEW));
+    keyed(slots.grid, cells.map(function (cell) { return { key: cell.id, cell: cell }; }), function (el, it, i) {
+      var a = app(it.cell.id), at = i === t.f.i, focus = at && active, name = nameOf(a);
+      setContent(el, [a.id, name, a.name, onHome(a.id), S.c.bg].join('|'), appMark(a, 150, 76, 62) + '<span class="gt-name">' + esc(name) + '</span>'
+        + (name !== a.name ? '<span class="gt-sub">' + esc(a.name) + '</span>' : '') + (onHome(a.id) ? '<span class="gt-pin">' + icon('check', 18) + '</span>' : ''));
+      el.className = 'gt' + (focus ? ' is-focus' : at ? ' is-held' : '');
+      el.style.transform = 'translate3d(' + it.cell.x + 'px,' + it.cell.y + 'px,0)' + (focus ? ' scale(1.055)' : '');
+      el.setAttribute('role', 'button'); el.setAttribute('aria-label', name + (onHome(a.id) ? ', on Home' : ''));
+      attrs(el, 'gt', i, 'apps.open.' + a.id);
+      if (focus) focusName = name;
     });
-    rows.style.transform = 'translate3d(0,' + (-t.top * WALL_ROW) + 'px,0)';
-    appearanceRows.querySelector('.wallpaper-before').className = 'wallpaper-edge wallpaper-before' + (t.top > 0 ? ' is-on' : '');
-    appearanceRows.querySelector('.wallpaper-after').className = 'wallpaper-edge wallpaper-after' + (t.top + WALL_VISIBLE < WALLS.length ? ' is-on' : '');
-    note = t.previewDue ? 'Preparing ' + candidate.name + '…' : S.wallPending ? (t.applyPending ? 'Applying ' : 'Loading ') + candidate.name + '…' : shown.id === S.c.wall ? 'Applied' : 'Preview';
-    if (t.failedId) note = S.err ? 'Couldn’t save ' + wall(t.failedId).name + '.' : 'Couldn’t load ' + wall(t.failedId).name + '.';
-    status = '<p class="wallpaper-preview-name"><span>' + esc(shown.name) + '</span><span class="wallpaper-count">' + (wallIndex(shown.id) + 1) + ' of ' + WALLS.length + '</span></p><p class="wallpaper-preview-state' + (t.failedId ? ' setting-error' : '') + '">' + esc(note) + '</p>';
-    if (t.failedId) status += '<button type="button" tabindex="-1" class="setting-choice setting-retry' + (t.f.zone === 'retry' ? ' is-focus' : '') + '" data-z="wall-retry" data-action="wallpaper.retry">Try again</button>';
-    setHTML(appearanceStatus, status);
-    hint = t.f.zone === 'back' ? 'Return to Background' : t.f.zone === 'retry' ? 'Retry this photo' : 'Apply selected photo';
-    if (t.f.zone === 'photo' && candidate.id === S.c.wall && !S.pending && !t.failedId) hint = '';
-    setHTML(appearanceDesc, hint ? '<span class="remote-key">OK</span><span>' + hint + '</span>' : '');
+    slots.grid.style.transform = 'translate3d(0,' + (-t.scroll) + 'px,0)';
   }
-  /* Keep the retry or membership state on the focused control. The stage-level line
-     shares its position without changing the control's identity or key behaviour. */
-  function renderFocusStatus(t) {
-    if (isSettingsDetail(t) || t.id === 'picture') { focusStatus.className = 'focus-status'; return; }
-    var root = sheetEl.hidden ? homeEl : sheetEl, active = root.querySelectorAll('.is-focus[data-action]'), target = null, text = S.err ? 'Not saved. OK tries again.' : '', i, r, sr, scale, x, y, w, solid, photoFree;
-    Array.prototype.forEach.call(stage.querySelectorAll('.has-local-status'), function (el) { el.className = el.className.replace(/\s+has-local-status/g, ''); });
-    for (i = 0; text && i < active.length; i++) if (renderedAction(active[i])) { target = active[i]; break; }
-    if (!target || !text) { focusStatus.className = 'focus-status'; return; }
-    if (target.parentNode === utilsEl && utilsEl.className.indexOf('is-icons') >= 0) { renderUtilFocusLabel(target); focusStatus.className = 'focus-status'; return; }
-    // A List row's status sits beside its plate; a Dock tile's sits below it.
-    photoFree = S.c.layout === 'list' && target.className.indexOf('ph-row') >= 0;
-    target.className += ' has-local-status';
-    r = target.getBoundingClientRect(); sr = stage.getBoundingClientRect(); scale = sr.width / 1920 || 1;
-    x = (r.left - sr.left) / scale; y = (r.top - sr.top) / scale; w = r.width / scale;
-    if (photoFree) { x = 112 + parseFloat(phPlates[photoPlateIndex].style.width) + 24; y += (r.height / scale - 28) / 2; w = 400; }
-    else y += target.getAttribute('data-action').indexOf('home.app.') === 0 ? 171 : 40;
-    solid = /(?:^|\s)(?:u|btn|er-rm)(?:\s|$)/.test(target.className) && target.parentNode !== utilsEl && target.parentNode.className.indexOf('s-head') < 0;
-    focusStatus.className = 'focus-status is-on' + (solid ? ' dark-ink' : '') + (photoFree ? ' photo-status' : '');
-    focusStatus.textContent = text;
-    focusStatus.style.left = clamp(x + 8, 112, 1808 - Math.min(w - 16, 800)) + 'px';
-    focusStatus.style.top = clamp(y, 72, 988) + 'px';
-    focusStatus.style.width = Math.min(w - 16, 800) + 'px';
+
+  var DIAGRAM = {
+    dock: '<span class="dia"><i style="left:14px;top:13px;width:38px;height:9px"></i><i style="right:14px;top:13px;width:48px;height:9px;opacity:.5;border-radius:5px"></i><i class="box" style="left:36px;bottom:12px;width:134px;height:30px"></i>'
+      + [0, 1, 2, 3, 4].map(function (i) { return '<i style="left:' + (46 + i * 24) + 'px;bottom:20px;width:14px;height:14px;opacity:' + (i ? .5 : 1) + '"></i>'; }).join('') + '</span>',
+    list: '<span class="dia"><i style="right:14px;top:13px;width:38px;height:9px"></i>'
+      + [92, 76, 104, 64].map(function (w, i) { return '<i style="left:14px;top:' + (16 + i * 23) + 'px;width:' + w + 'px;height:12px;opacity:' + (i ? .45 : 1) + '"></i>'; }).join('')
+      + '<i style="right:14px;bottom:13px;width:48px;height:9px;opacity:.5;border-radius:5px"></i></span>'
+  };
+  function rowHtml(r, ri) {
+    var body;
+    if (r.kind === 'seg' || r.kind === 'tall') body = '<div class="seg' + (r.kind === 'tall' ? ' is-tall' : '') + '"><div class="seg-thumb"></div>' + r.values.map(function (v) {
+      var name = valueName(r.axis, v);
+      return button('opt', 'opt', ri, 'choice.' + r.axis + '.' + v, name, r.kind === 'tall' ? DIAGRAM[v] + '<span class="opt-cap">' + name + '</span>' : name, v);
+    }).join('') + '</div>';
+    else if (r.kind === 'cards') body = '<div class="cards">' + r.values.map(function (v) {
+      var f = FONTS[v];
+      return button('card', 'opt', ri, 'choice.' + r.axis + '.' + v, f.name, '<span class="card-face" style="font-family:\'' + f.family + '\',Manrope,sans-serif;font-weight:' + f.clock + '">Aa</span><span class="card-cap">' + f.name + '</span>', v);
+    }).join('') + '</div>';
+    else if (r.kind === 'cyc') body = button('cyc', 'cyc', ri, 'rotation.' + S.c.mode, r.label, icon('left', 26) + '<span class="cyc-v"></span>' + icon('right', 26));
+    else if (r.kind === 'walls') body = '<div class="wallwin" style="height:' + (Math.min(WALL_ROWS, Math.ceil(WALLS.length / WALL_COLS)) * WALL_Y + 6) + 'px"><div class="walls">' + WALLS.map(function (w, i) {
+      return '<div role="button" class="wt" data-z="wall" data-i="' + i + '" data-action="wallpaper.choose.' + w.id + '" aria-label="' + esc(w.name) + '"><img alt="" src="' + WP + w.id + '-thumb.jpg"><span class="wt-tick">' + icon('check', 18) + '</span></div>';
+    }).join('') + '</div></div>';
+    else body = button('tg', 'tg', ri, r.kind === 'toggle' ? 'toggle.' + r.axis : r.action, r.title, (r.lead ? '<span class="tg-lead">' + icon(r.lead, 28) + '</span>' : '')
+      + '<div class="tg-text"><div class="tg-title">' + r.title + '</div><div class="tg-desc">' + r.desc + '</div></div>' + (r.kind === 'toggle' ? '<span class="sw"><i></i></span>' : icon('right', 26)));
+    return '<div class="row" data-row="' + ri + '">' + (r.label ? '<div class="row-label"></div>' : '') + body + '</div>';
   }
-  function headButtons(list, fi, prefix) {
-    return list.map(function (b, i) {
-      return '<button type="button" tabindex="-1" class="btn' + (i === fi ? ' is-focus' : '') + (b[2] ? ' ' + b[2] : '') + '" data-z="head" data-i="' + i + '" data-action="' + prefix + '.' + b[0] + '" aria-label="' + esc(b[0] === 'undo' ? undoCaption() : b[1]) + '">' + (b[3] ? icon(b[3]) : '') + '<span>' + b[1] + '</span></button>';
-    }).join('');
+  function detailHtml(cat, rows) {
+    var html = rows.map(rowHtml).join('');
+    if (cat === 'home') return '<div class="edwin"><div class="ed"></div></div>';
+    if (cat === 'picture') html += '<div class="note">Press 0 on Home to start it at any time.</div>';
+    if (cat === 'wall') html += '<div class="note wall-note">Choose Photo to pick a different picture, or to change it on a schedule.</div>';
+    if (cat === 'tv') html += '<div class="about"><span class="about-logo">' + icon('frame', 30) + '</span><div><div class="about-name">CleanFrame' + (appVersion ? ' ' + esc(appVersion) : '') + '</div><div class="about-line">A calm home screen for LG webOS TVs.</div></div></div>';
+    return html + (CATS[catIndex(cat)].help ? '<div class="help"></div>' : '');
   }
-  var FRAMES = {
-    apps: function () {
-      return '<h2 class="s-title" data-slot="title"></h2><p class="s-sub" data-slot="sub"></p><div class="s-head" data-slot="head"></div>'
-        + '<div class="grid-view" data-slot="view"><div class="grid-in" data-slot="grid"></div></div>'
-        + '<div class="row-cue grid-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue grid-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div>';
+  function fillWalls(el, t, on) {
+    each(el.querySelectorAll('.wt'), function (w, i) {
+      var focus = on && i === t.i;
+      w.className = 'wt' + (WALLS[i].id === S.c.wall ? ' is-used' : '') + (focus ? ' is-focus' : '');
+      w.style.transform = 'translate3d(' + ((i % WALL_COLS) * WALL_X) + 'px,' + (Math.floor(i / WALL_COLS) * WALL_Y) + 'px,0)' + (focus ? ' scale(1.05)' : '');
+      if (focus) focusName = WALLS[i].name;
+    });
+    el.querySelector('.walls').style.transform = 'translate3d(0,' + (-t.wtop * WALL_Y) + 'px,0)';
+  }
+  function fillRows(t, rows, active) {
+    each(slots.detail.querySelectorAll('.row'), function (el) {
+      var ri = +el.getAttribute('data-row'), r = rows[ri], on = active && t.f.zone === 'detail' && ri === t.f.row, value, idx, btn, icons, thumb, lab;
+      if (!r) return;
+      el.className = 'row' + (r.tight ? ' is-tight' : '') + (r.hidden ? ' is-hidden' : r.off ? ' is-off' : '') + (on ? ' is-active' : '');
+      lab = el.querySelector('.row-label');
+      if (lab) setHTML(lab, r.label);
+      if (r.hidden) return;
+      if (r.kind === 'walls') { fillWalls(el, t, on); return; }
+      if (r.kind === 'toggle' || r.kind === 'action') {
+        btn = el.querySelector('.tg'); btn.className = 'tg' + (on ? ' is-focus' : '');
+        if (r.kind === 'toggle') { el.querySelector('.sw').className = 'sw' + (S.c[r.axis] === 'on' ? ' is-on' : ''); btn.setAttribute('aria-pressed', String(S.c[r.axis] === 'on')); }
+        if (on) focusName = r.title + (r.kind === 'action' ? '' : S.c[r.axis] === 'on' ? ', on' : ', off');
+        return;
+      }
+      value = shownValue(r.axis); idx = r.values.indexOf(value);
+      if (on) focusName = r.label + ', ' + valueName(r.axis, value);
+      if (r.kind === 'cyc') {
+        btn = el.querySelector('.cyc'); btn.className = 'cyc' + (on ? ' is-focus' : ''); btn.setAttribute('data-action', 'rotation.' + value);
+        el.querySelector('.cyc-v').textContent = valueName(r.axis, value);
+        icons = btn.querySelectorAll('.ico');
+        icons[0].setAttribute('class', 'ico' + (idx <= 0 ? ' is-end' : '')); icons[1].setAttribute('class', 'ico' + (idx >= r.values.length - 1 ? ' is-end' : ''));
+        return;
+      }
+      each(el.querySelectorAll(r.kind === 'cards' ? '.card' : '.opt'), function (opt, j) {
+        opt.className = (r.kind === 'cards' ? 'card' : 'opt') + (j === idx ? ' is-on' + (on ? ' is-focus' : '') : '');
+      });
+      thumb = el.querySelector('.seg-thumb');
+      if (thumb) { thumb.style.width = 'calc((100% - 10px) / ' + r.values.length + ')'; thumb.style.transform = 'translateX(' + (Math.max(0, idx) * 100) + '%)'; thumb.style.opacity = idx < 0 ? '0' : ''; }
+    });
+  }
+  function fillEditor(t, active) {
+    var ed = slots.detail.querySelector('.ed'), items = editorItems(t), list = [{ key: '@on', head: 'On Home · ' + S.c.home.length + ' of ' + CAP, y: 0 }], y = ED_HEAD, more = false, at = 0;
+    items.forEach(function (it, i) {
+      if (it.kind !== 'home' && !more) { more = true; y += ED_GAP; list.push({ key: '@more', head: 'More apps', y: y }); y += ED_HEAD; }
+      if (i === t.e.i) at = y;
+      list.push({ key: it.id, it: it, i: i, y: y });
+      y += it.kind === 'retry' ? 150 : ED_ROW;
+    });
+    if (!more) {
+      y += ED_GAP; list.push({ key: '@more', head: 'More apps', y: y }); y += ED_HEAD;
+      list.push({ key: '@none', note: !catalog.loaded ? 'Finding the apps on this TV…' : 'Every app on this TV is already on Home.', y: y }); y += 60;
+    }
+    t.etop = clamp(clamp(t.etop, at + ED_ROW + 8 - ED_VIEW, at - ED_HEAD), 0, Math.max(0, y - ED_VIEW));
+    keyed(ed, list, function (el, row) {
+      var it = row.it, a, name, at, lifted, pill;
+      el.style.transform = 'translate3d(0,' + row.y + 'px,0)';
+      if (!it) { el.className = row.head ? 'ed-head' : 'ed-empty'; setHTML(el, esc(row.head || row.note)); return; }
+      at = active && t.f.zone === 'detail' && row.i === t.e.i;
+      if (it.kind === 'retry') {
+        el.className = 'ed-empty';
+        setHTML(el, '<div>' + esc(catalog.error) + '</div>' + button('dbtn' + (at ? ' is-focus' : ''), 'ed', row.i, 'editor.retry', 'Try again', 'Try again'));
+        if (at) focusName = 'Try again';
+        return;
+      }
+      a = app(it.id); name = nameOf(a); lifted = !!t.lifted && t.lifted.id === it.id;
+      setContent(el, [it.kind, it.id, name, row.i, S.c.bg].join('|'), it.kind === 'home'
+        ? '<span class="hr-n">' + (row.i + 1) + '</span><span class="hr-ico">' + appMark(a, 50, 36, 30) + '</span><span class="hr-name">' + esc(name) + '</span>'
+          + '<span role="button" class="hr-rm" data-z="edrm" data-i="' + row.i + '" data-action="editor.remove.' + it.id + '" aria-label="Remove ' + esc(name) + '">Remove</span>'
+        : '<span class="hr-n"></span><span class="hr-ico">' + appMark(a, 50, 36, 30) + '</span><span class="hr-name">' + esc(name) + '</span><span class="hr-add">' + icon('plus', 18) + 'Add</span>');
+      el.className = 'hr' + (lifted ? ' is-focus is-lift' : at && t.e.rm ? ' is-rm' : at ? ' is-focus' : '');
+      el.setAttribute('role', 'button'); el.setAttribute('aria-label', name);
+      attrs(el, 'ed', row.i, (it.kind === 'home' ? 'editor.move.' : 'editor.add.') + it.id);
+      pill = el.querySelector('.hr-rm');
+      if (pill) pill.className = 'hr-rm' + (at && t.e.rm && !lifted ? ' is-focus' : '');
+      if (at) focusName = t.e.rm ? 'Remove ' + name : name;
+    });
+    ed.style.transform = 'translate3d(0,' + (-t.etop) + 'px,0)';
+  }
+  function settingsLegend(t) {
+    var r, it;
+    if (t.lifted) return legend([['ud', 'Move'], ['ok', 'Place'], ['back', 'Cancel']]);
+    if (t.f.zone === 'rail') return legend([['ud', 'Choose'], ['ok', 'Open'], ['back', 'Home']]);
+    if (t.f.cat === 'home') {
+      it = editorItems(t)[t.e.i];
+      if (it.kind !== 'home') return legend([['ok', it.kind === 'retry' ? 'Try again' : 'Add to Home'], ['back', 'Back']]);
+      return legend(t.e.rm ? [['ok', 'Remove from Home'], ['back', 'Back']] : [['ok', 'Move'], ['right', 'Remove'], ['back', 'Back']]);
+    }
+    r = currentRow(t);
+    if (r.kind === 'walls') return legend([['ok', 'Use this photo'], ['back', 'Back']]);
+    if (r.kind === 'toggle') return legend([['ok', S.c[r.axis] === 'on' ? 'Turn off' : 'Turn on'], ['back', 'Back']]);
+    if (r.kind === 'action') return legend([['ok', r.action === 'picture.start' ? 'Start' : 'Open'], ['back', 'Back']]);
+    return legend([['lr', 'Change'], ['back', 'Back']]);
+  }
+  // Under the preview: what it shows, and whether it is the saved look, a photo being tried, or a failure.
+  function previewMeta(t) {
+    var w = wall(S.wallShown || S.c.wall) || WALLS[0], photo = S.c.bg === 'photo', r = currentRow(t), err = S.lookError, name = 'Your Home', line = 'Every change shows here straight away.', chip;
+    if (t.f.cat === 'wall') { name = photo ? w.name : VALUE_NAMES[S.c.bg] + ' background'; line = photo ? 'Photo ' + (wallIndex(w.id) + 1) + ' of ' + WALLS.length : 'A plain backdrop. Picture mode still shows your photo.'; }
+    else if (t.f.cat === 'picture') { name = 'Picture mode'; line = 'Shows ' + w.name + ' with a small clock.'; }
+    else if (t.f.cat === 'home') { name = 'Home apps'; line = S.c.home.length > 1 ? 'Number keys 1 to ' + S.c.home.length + ' open these from Home.' : 'Number key 1 opens it from Home.'; }
+    if (t.failedId || S.wallError || err) chip = button('pchip is-error', 'retry', 0, 'settings.retry', 'Try again', icon('alert', 20) + (t.retryBundle || err && err.type === 'save' ? 'Couldn’t save. OK to try again' : err && err.type === 'font' ? 'Typeface unavailable' : 'Couldn’t load the photo'));
+    else if (S.pending) chip = '<div class="pchip">Loading…</div>';
+    else if (r && r.kind === 'walls' && S.wallShown !== S.c.wall) chip = '<div class="pchip">Preview. OK to use</div>';
+    else chip = '<div class="pchip is-live">' + icon('check', 20) + 'Saved</div>';
+    return '<div class="pmeta-text"><div class="pmeta-name">' + esc(name) + '</div><div class="pmeta-line">' + esc(line) + '</div></div>' + chip;
+  }
+  function fillSettings(t) {
+    var active = top() === t, cat = CATS[catIndex(t.f.cat)], rows = settingsRows(t.f.cat), r = currentRow(t), sig, help;
+    each(slots.cats, function (el, i) {
+      var on = CATS[i].id === t.f.cat, focus = on && active && t.f.zone === 'rail';
+      el.className = 'cat' + (focus ? ' is-focus' : on ? ' is-open' : '');
+      if (focus) focusName = CATS[i].name;
+    });
+    setHTML(slots.foot, 'CleanFrame' + (appVersion ? ' ' + esc(appVersion) : ''));
+    sig = t.f.cat + '|' + rows.map(function (row) { return row.id + ':' + (row.values || []).join(','); }).join('|') + '|' + appVersion;
+    if (slots.detail._sig !== sig) { slots.detail._sig = sig; slots.detail.innerHTML = detailHtml(t.f.cat, rows); }
+    if (t.f.cat === 'home') fillEditor(t, active); else fillRows(t, rows, active);
+    help = slots.detail.querySelector('.help');
+    if (help) setHTML(help, esc(r && r.help || cat.help));
+    setHTML(slots.pmeta, previewMeta(t));
+    setHTML(slots.legend, settingsLegend(t));
+  }
+
+  /* Overlays: one layer per open overlay, in stack order. A layer's frame is built once; focus
+     moves by class. The catch layer behind each panel takes a pointer click as Back. */
+  function inputRowHtml(id, i) {
+    var a = entry(id), name, sub;
+    if (!a) return button('irow', 'input', i, 'inputs.retry', 'Try again', '<span class="irow-ico">' + icon('alert', 34) + '</span><span class="irow-name">Couldn’t read the inputs</span><span class="irow-sub">Try again</span>');
+    name = nameOf(a); sub = name !== a.name ? a.name : onHome(id) ? 'On Home' : '';
+    return button('irow', 'input', i, 'inputs.open.' + id, name, '<span class="irow-ico">' + appMark(a, 60, 44, 38) + '</span><span class="irow-name">' + esc(name) + '</span>' + (sub ? '<span class="irow-sub">' + esc(sub) + '</span>' : ''));
+  }
+  function focusRows(el, selector, cls, index, active) {
+    each(el.querySelectorAll(selector), function (row, i) {
+      row.className = cls + (i !== index ? '' : active ? ' is-focus' : ' is-held');
+      if (i === index && active) focusName = row.getAttribute('aria-label');
+    });
+  }
+  var OVERLAY = {
+    inputs: function (el, t, active) {
+      var items = inputItems(), wait = catalog.loading && !catalog.loaded;
+      setContent(el, ['inputs', wait, catalog.error, S.c.bg].concat(items.map(function (id) { var a = entry(id); return id + (a ? nameOf(a) + onHome(id) : ''); })).join('|'),
+        '<div class="ov-catch" data-z="dismiss"></div><div class="pop"><div class="eyebrow">Inputs</div><div class="irows' + (items.length > IN_VISIBLE ? ' is-scroll' : '') + '" style="height:' + (Math.min(items.length, IN_VISIBLE) * IN_ROW) + 'px">'
+        + '<div class="irows-in">' + items.map(inputRowHtml).join('') + '</div></div>' + (wait ? '<div class="irow is-note">Finding inputs…</div>' : '')
+        + '<div class="legend">' + legend([['ok', 'Switch'], ['hold', 'Rename or add to Home']]) + '</div></div>');
+      focusRows(el, '.irows-in .irow', 'irow', t.f.i, active);
+      el.querySelector('.irows-in').style.transform = 'translate3d(0,' + (-t.top * IN_ROW) + 'px,0)';
     },
-    editor: function () {
-      return '<h2 class="s-title">Apps on Home</h2><p class="s-sub" data-slot="sub"></p><div class="s-head" data-slot="head"></div>'
-        + '<p class="s-label z-home" data-slot="lh"></p><p class="s-label z-other">Not on Home</p>'
-        + '<div class="ed-home" data-slot="home"></div><div class="ed-order-break" data-slot="break">Then scroll</div><div class="ed-other-view" data-slot="ov"><div class="ed-other" data-slot="other"></div></div><div class="ed-origin" data-slot="origin"></div>'
-        + '<div class="row-cue editor-before" data-slot="otherBefore" aria-hidden="true">' + icon('up') + '</div><div class="row-cue editor-after" data-slot="otherAfter" aria-hidden="true">' + icon('down') + '</div>';
+    menu: function (el, t, active) {
+      var a = app(t.target), name = nameOf(a), sub = name !== a.name ? a.name : onHome(t.target) ? 'On Home' : isInput(a) ? 'Input' : 'Not on Home';
+      setContent(el, ['menu', t.target, name, sub, t.x, t.y].concat(t.items.map(function (m) { return m.id; })).join('|'),
+        '<div class="ov-catch is-dim" data-z="dismiss"></div><div class="menu" style="left:' + t.x + 'px;top:' + t.y + 'px"><div class="menu-head"><span class="menu-ico">' + appMark(a, 52, 40, 34) + '</span>'
+        + '<div class="menu-text"><div class="menu-name">' + esc(name) + '</div><div class="menu-sub">' + esc(sub) + '</div></div></div><div class="menu-div"></div>'
+        + t.items.map(function (m, i) { return button('mi', 'mi', i, 'menu.' + m.id, m.name, icon(m.icon, 28) + '<span>' + m.name + '</span>'); }).join('') + '</div>');
+      focusRows(el, '.mi', 'mi', t.f.i, active);
     },
-    rename: function () {
-      return '<h2 class="s-title">Rename inputs</h2><p class="s-sub" data-slot="sub"></p><div class="s-head" data-slot="head"></div>'
-        + '<p class="s-label z-home">Inputs</p><p class="s-label z-other">Name</p>'
-        + '<div class="rn-view"><div class="rn-inputs" data-slot="inputs"></div></div><div class="rn-names" data-slot="names"></div>'
-        + '<div class="row-cue rename-before" data-slot="before" aria-hidden="true">' + icon('up') + '</div><div class="row-cue rename-after" data-slot="after" aria-hidden="true">' + icon('down') + '</div>';
+    rename: function (el, t, active) {
+      var a = app(t.target), current = S.c.inputNames[a.appId] || '';
+      setContent(el, ['rename', t.target, current].join('|'),
+        '<div class="ov-catch is-dim" data-z="dismiss"></div><div class="dlg"><div class="dlg-head"><span class="dlg-ico">' + appMark(a, 60, 44, 38) + '</span><div><h2>Rename ' + esc(a.name) + '</h2><p>Pick the name Home, Inputs and All apps show for it.</p></div></div>'
+        + '<div class="chips">' + NAME_CHOICES.map(function (name, j) {
+          return button('chip', 'chip', j, 'rename.choose.' + j, name || a.name, '<span class="chip-name">' + esc(name || a.name) + '</span>' + (name ? '' : '<span class="chip-tag">TV name</span>') + (name === current ? icon('check', 24) : ''));
+        }).join('') + '</div><div class="legend">' + legend([['ok', 'Use this name'], ['back', 'Cancel']]) + '</div></div>');
+      focusRows(el, '.chip', 'chip', t.f.j, active);
     },
-    settings: function () { return '<h2 class="s-title">Settings</h2><div class="settings-overview" data-slot="list"></div><p class="settings-overview-hint"><span class="remote-key">OK</span><span>Open selected group</span></p>'; },
-    message: function (t) {
-      return '<h2 class="msg-title">' + esc(t.title) + '</h2><p class="msg-line">' + esc(t.line) + '</p><p class="msg-note">' + esc(t.note) + '</p><div class="msg-acts"><button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-action="message.back"><span>Back</span></button></div>';
+    message: function (el, t, active) {
+      var list = messageButtons(t);
+      setContent(el, ['message', t.title, t.line, t.note].concat(list.map(function (b) { return b.id; })).join('|'),
+        '<div class="ov-catch is-dim" data-z="dismiss"></div><div class="dlg is-msg"><div class="dlg-head"><span class="dlg-ico is-warn">' + icon('alert', 40) + '</span><div><h2>' + esc(t.title) + '</h2><p>' + esc(t.line) + '</p>'
+        + (t.note ? '<p class="dlg-note">' + esc(t.note) + '</p>' : '') + '</div></div><div class="dlg-btns">' + list.map(function (b, i) { return button('dbtn', 'act', i, 'message.' + b.id, b.name, b.name); }).join('') + '</div></div>');
+      focusRows(el, '.dbtn', 'dbtn', t.f.i, active);
     }
   };
-  function gridTileHtml(id) {
-    var a = app(id), state = onHome(id) ? badge(true) + '<span>On Home</span>' : '';
-    return '<span class="panel-content">' + appMark(a, 120, 72, 58) + '<span class="label">' + esc(nameOf(a)) + '</span></span><span class="state">' + state + '</span>';
+  function renderOverlays() {
+    var layers = [];
+    S.stack.forEach(function (e) { if (V[e.id].overlay) layers.push({ key: 'ov' + e.k, e: e }); });
+    keyed(overlaysEl, layers, function (el, it) {
+      el.className = 'ov ov-' + it.e.id + (it.e.id === 'rename' || it.e.id === 'message' ? ' is-center' : '');
+      el.setAttribute('role', 'dialog');
+      OVERLAY[it.e.id](el, it.e, it.e === top());
+    });
   }
-  var FILLS = {
-    apps: function (t, el) {
-      var f = t.f, items = appsItems(t), n = items.length, rows = Math.ceil(n / COLS), vis = 3, row = Math.floor(f.i / COLS);
-      setHTML(el.title, t.inputs ? 'Inputs' : 'All apps');
-      setHTML(el.sub, esc(catalog.loading ? 'Loading installed apps…' : catalog.error || (!n ? (t.inputs ? 'No inputs found.' : 'No installed apps found.') : '')));
-      setHTML(el.head, headButtons(appsHead(t), f.zone === 'head' ? f.h : -1, 'apps'));
-      el.head.className = 's-head' + (f.zone === 'head' ? ' is-awake' : '');
-      if (f.zone === 'grid') { if (row < t.top) t.top = row; if (row > t.top + vis - 1) t.top = row - vis + 1; }
-      t.top = clamp(t.top, 0, Math.max(0, rows - vis));
-      keyed(el.grid, items.map(function (id) { return { key: id, id: id }; }), function (tile, it, i) {
-        var focus = f.zone === 'grid' && i === f.i;
-        setContent(tile, [it.id, label(it.id), onHome(it.id)].join('|'), gridTileHtml(it.id));
-        tile.className = 'gt' + (focus ? ' is-focus' : '');
-        tile.style.transform = 'translate3d(' + ((i % COLS) * GRID_COL) + 'px,' + (Math.floor(i / COLS) * GRID_ROW) + 'px,0)';
-        tile.setAttribute('role', 'button'); tile.setAttribute('aria-label', label(it.id));
-        attrs(tile, 'grid', i, 'apps.open.' + it.id);
-      });
-      el.grid.style.transform = 'translate3d(0,' + (-t.top * GRID_ROW) + 'px,0)';
-      el.view.className = 'grid-view' + (t.top > 0 ? ' more-before' : '') + (rows - t.top > vis ? ' more-after' : '');
-      el.before.className = 'row-cue grid-before' + (t.top > 0 ? ' is-on' : '');
-      el.after.className = 'row-cue grid-after' + (rows - t.top > vis ? ' is-on' : '');
-    },
-    editor: function (t, el) {
-      var f = t.f, H = t.lifted ? t.lifted.order : S.c.home, O = otherGroups(), list = O.recent.concat(O.rest), full = S.c.home.length >= CAP;
-      var entries = [], ys = [], y = 0, yf, minTop, maxTop = 0, rowEnd, before = false, afterRows = false;
-      var hint = catalog.error ? catalog.error : catalog.loading ? 'Loading installed apps…' : f.zone === 'head' && f.h === 0 ? undoCaption() : f.zone === 'home' && f.part === 'remove' ? (H.length <= 1 ? LAST : label(H[f.i]) + ' stays installed.') : '';
-      setHTML(el.sub, editStatus(hint, t.lifted ? 'Moving ' + label(t.lifted.id) + '. OK places it, Back puts it back.' : ''));
-      setHTML(el.head, headButtons([['undo', 'Undo', S.undo.length ? '' : 'is-idle', 'undo'], ['done', 'Done', '', 'check']], f.zone === 'head' ? f.h : -1, 'editor'));
-      el.head.className = 's-head' + (f.zone === 'head' ? ' is-awake' : '');
-      setHTML(el.lh, 'On Home <span class="s-count">' + S.c.home.length + ' of ' + CAP + '</span>');
-      el['break'].className = 'ed-order-break' + (H.length > editorCut() ? ' is-on' : '');
-      el['break'].style.top = (264 + editorCut() * ED_ROW) + 'px';
-
-      keyed(el.home, H.map(function (id) { return { key: id, id: id }; }), function (row, it, i) {
-        var a = app(it.id), here = f.zone === 'home' && i === f.i, lifted = !!t.lifted && i === f.i;
-        setContent(row, it.id + '|' + nameOf(a), '<div class="er-name" role="button"><span class="panel-content"><span class="er-num"></span>' + smallMark(a) + '<span class="er-text">' + esc(nameOf(a)) + '</span><span class="er-move">' + icon('updown') + '</span></span></div><div class="er-rm" role="button"><span></span></div>');
-        row.className = 'er' + (here ? ' is-active' : '') + (lifted ? ' is-lifted' : '');
-        row.style.transform = 'translate3d(' + (lifted ? 16 : 0) + 'px,' + editorHomeY(i) + 'px,0)';
-        row.querySelector('.er-num').textContent = String(i + 1);
-        row.firstChild.className = 'er-name' + (here && (f.part === 'name' || lifted) ? ' is-focus' : '');
-        row.lastChild.className = 'er-rm' + (here && f.part === 'remove' && !lifted ? ' is-focus' : '') + (H.length <= 1 ? ' is-limit' : '');
-        row.lastChild.firstChild.textContent = H.length <= 1 ? LAST : 'Remove from Home';
-        attrs(row.firstChild, 'name', i, 'editor.move.' + it.id);
-        attrs(row.lastChild, 'remove', i, 'editor.remove.' + it.id);
-      });
-      el.origin.className = 'ed-origin' + (t.lifted && t.lifted.from !== f.i ? ' is-on' : '');
-      if (t.lifted) el.origin.style.transform = 'translate3d(0,' + (264 + editorHomeY(t.lifted.from) + 16) + 'px,0)';
-
-      if (O.recent.length) { entries.push({ key: 'sep-recent', sep: 'Recently removed', y: y }); y += ED_SEP; }
-      O.recent.forEach(function (id) { entries.push({ key: id, id: id, y: y }); ys.push(y); y += ED_ROW; });
-      if (O.recent.length && O.rest.length) { entries.push({ key: 'sep-rest', sep: 'Other installed apps', y: y }); y += ED_SEP; }
-      O.rest.forEach(function (id) { entries.push({ key: id, id: id, y: y }); ys.push(y); y += ED_ROW; });
-      if (f.zone === 'other' && ys.length) {
-        yf = ys[f.j] - (O.recent.length && (f.j === 0 || f.j === O.recent.length) ? ED_SEP : 0);
-        if (yf < t.top) t.top = yf;
-        if (ys[f.j] + 72 > t.top + ED_VIEW) {
-          minTop = ys[f.j] + 72 - ED_VIEW;
-          entries.some(function (it) { if (it.y < minTop) return false; t.top = it.y; return true; });
-        }
-      }
-      entries.some(function (it) { if (it.y < Math.max(0, y - ED_VIEW)) return false; maxTop = it.y; return true; });
-      t.top = clamp(t.top, 0, maxTop);
-      keyed(el.other, entries, function (row, it) {
-        var j, focus, a;
-        row.style.transform = 'translate3d(0,' + it.y + 'px,0)';
-        rowEnd = it.y + (it.sep ? ED_SEP : 72);
-        row.style.visibility = it.y >= t.top && rowEnd <= t.top + ED_VIEW ? 'visible' : 'hidden';
-        before = before || it.y < t.top; afterRows = afterRows || rowEnd > t.top + ED_VIEW;
-        if (it.sep) { setContent(row, 'sep|' + it.sep, esc(it.sep)); row.className = 'eo-sep'; return; }
-        j = list.indexOf(it.id); focus = f.zone === 'other' && j === f.j; a = app(it.id);
-        setContent(row, it.id + '|' + nameOf(a), '<span class="panel-content">' + smallMark(a) + '<span class="eo-text">' + esc(nameOf(a)) + '</span><span class="eo-verb"></span></span>');
-        row.querySelector('.eo-verb').innerHTML = focus ? '<span class="verb' + (full ? ' is-off' : '') + '">' + (full ? 'Home is full' : 'Add to Home') + '</span>' : '';
-        row.className = 'eo' + (focus ? ' is-focus' : '');
-        row.setAttribute('role', 'button');
-        attrs(row, 'other', j, 'editor.add.' + it.id);
-      });
-      el.other.style.transform = 'translate3d(0,' + (-t.top) + 'px,0)';
-      el.ov.className = 'ed-other-view';
-      el.otherBefore.className = 'row-cue editor-before' + (before ? ' is-on' : '');
-      el.otherAfter.className = 'row-cue editor-after' + (afterRows ? ' is-on' : '');
-    },
-    settings: function (t, el) {
-      var html = '';
-      settingsRows().forEach(function (r, i) {
-        if (!(i % SET_ROWS)) html += (i ? '</div>' : '') + '<div class="settings-column">';
-        html += '<button type="button" tabindex="-1" class="settings-group' + (r.id === t.f.id ? ' is-focus' : '') + '" data-z="row" data-i="0" data-id="' + r.id + '" data-action="settings.' + (r.id === 'editor' ? 'editor' : 'group.' + r.id) + '"><span class="settings-group-copy"><span class="settings-group-name">' + esc(r.label) + '</span><span class="settings-group-value">' + esc(r.value) + '</span></span>' + icon('right') + '</button>';
-      });
-      setHTML(el.list, html + '</div>');
-    },
-    rename: function (t, el) {
-      var f = t.f, items = renameItems(), id = items[f.i], current = id ? nameIndex(id) : -1;
-      var hint = catalog.error || (!items.length ? 'No inputs found.' : f.zone === 'names' ? 'OK gives ' + app(id).name + ' this name. Back returns to the inputs.' : 'Choose an input, then a name.');
-      setHTML(el.sub, S.err ? editStatus('') : esc(S.note || hint));
-      setHTML(el.head, headButtons([['done', 'Done', '', 'check']], f.zone === 'head' ? 0 : -1, 'rename'));
-      el.head.className = 's-head' + (f.zone === 'head' ? ' is-awake' : '');
-      keyed(el.inputs, items.map(function (key) { return { key: key, id: key }; }), function (row, it, i) {
-        var a = app(it.id), renamed = nameOf(a) !== a.name;
-        setContent(row, it.id + '|' + nameOf(a), '<span class="panel-content">' + smallMark(a) + '<span class="eo-text">' + esc(nameOf(a)) + '</span>' + (renamed ? '<span class="rn-was">' + esc(a.name) + '</span>' : '') + '</span>');
-        row.className = 'eo rn-input' + (f.zone === 'inputs' && i === f.i ? ' is-focus' : f.zone !== 'inputs' && i === f.i ? ' is-sel' : '');
-        row.style.transform = 'translate3d(0,' + ((i - t.top) * ED_ROW) + 'px,0)';
-        row.style.visibility = i >= t.top && i < t.top + ED_PAGE ? 'visible' : 'hidden';
-        row.setAttribute('role', 'button'); row.setAttribute('aria-label', nameOf(a));
-        attrs(row, 'rin', i, 'rename.input.' + it.id);
-      });
-      el.before.className = 'row-cue rename-before' + (t.top > 0 ? ' is-on' : '');
-      el.after.className = 'row-cue rename-after' + (items.length > t.top + ED_PAGE ? ' is-on' : '');
-      keyed(el.names, NAME_CHOICES.map(function (name, j) { return { key: 'n' + j, name: name }; }), function (row, it, j) {
-        var on = j === current;
-        setContent(row, it.name + '|' + on, '<span class="setting-copy"><span class="setting-name">' + esc(it.name || 'Original name') + '</span></span><span class="setting-tick" aria-hidden="true">' + (on ? icon('check') : '') + '</span>');
-        row.className = 'setting-choice rn-name' + (f.zone === 'names' && j === f.j ? ' is-focus' : '') + (on ? ' is-applied' : '');
-        row.style.transform = 'translate3d(' + ((j % NAME_COLS) * 388) + 'px,' + (Math.floor(j / NAME_COLS) * ED_ROW) + 'px,0)';
-        row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', String(on)); row.setAttribute('aria-label', it.name || 'Original name');
-        attrs(row, 'rname', j, 'rename.name.' + j);
-      });
-    }
-  };
+  function renderLaunch() {
+    var s = S.launching;
+    if (s) setContent(launchEl, s.id + '|' + s.text, '<div class="launch-ico">' + appMark(entry(s.id), 220, 150, 124) + '</div><div class="launch-text">' + esc(s.text) + '</div><div class="launch-bar"><i></i></div>');
+    launchEl.className = 'launch' + (s ? ' is-on' : '');
+  }
+  function renderToast() {
+    var s = S.toast;
+    if (s) setHTML(toastEl, '<div class="toast-in">' + icon(s.warn ? 'alert' : 'check', 26) + '<span>' + esc(s.text) + '</span></div>');
+    toastEl.className = 'toast' + (s && s.on ? ' is-on' : '') + (s && s.warn ? ' is-warn' : '');
+  }
 
   /* ---------- Atomic appearance bundles ---------- */
   var wallToken = 0, committedBundle = null, reflowToken = 0, fontSwitchToken = 0;
@@ -1828,7 +1662,7 @@
   function swapImg(k, im) {
     var old = IMG[k]; if (old === im) return;
     im.style.cssText = old.style.cssText; if (old.id) im.id = old.id; old.parentNode.replaceChild(im, old); IMG[k] = im;
-    if (k === 'photo' && top().id === 'picture' && old.getAttribute('src')) fadePhoto(old, im);
+    if (k === 'photo' && base().id === 'picture' && old.getAttribute('src')) fadePhoto(old, im);
   }
   // Picture mode crossfades: the outgoing photo, already decoded, fades out over the new one, then leaves.
   function fadePhoto(old, im) {
@@ -1845,8 +1679,7 @@
     imgs.field = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
     imgs.fieldAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
     imgs.utility = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    imgs.utilityAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    // The four focus images share a source. Frost and Tint also share it with the Dock.
+    // The focus and control images share a source. Frost and Clear also share it with the Dock.
     keys = ['photo', 'bg', 'mat'];
     if (imgs.field._src !== imgs.mat._src) keys.push('field');
     left = keys.length;
@@ -1858,13 +1691,11 @@
   }
   // Keep the visible Home layers ready while webOS runs another app.
   function releaseArtwork() {
-    if (top().id !== 'home' || S.pending || S.previewBundle || !committedBundle) return;
+    if (base().id !== 'home' || S.pending || S.previewBundle || !committedBundle) return;
     IMG.bg.removeAttribute('src');
     if (IMG.mat._src === IMG.field._src) return;
     if (S.c.layout === 'list') IMG.mat.removeAttribute('src');
-    else if (top().f.zone === 'apps') {
-      ['field', 'fieldAlt', 'utility', 'utilityAlt'].forEach(function (k) { IMG[k].removeAttribute('src'); });
-    }
+    else { IMG.field.removeAttribute('src'); IMG.fieldAlt.removeAttribute('src'); }
   }
   function restoreArtwork() {
     Object.keys(IMG).forEach(function (k) {
@@ -1878,7 +1709,7 @@
       S.bundleKey = bundle.key;
     }
     S.shown = { bg: look.bg, wall: look.wall, material: look.material, font: look.font };
-    phFields.concat(utFields).forEach(function (el) { var p = el._placement; if (p) fieldTransform(el, p.x, p.y, p.width, p.height); });
+    phFields.concat([utField]).forEach(function (el) { var p = el._placement; if (p) fieldTransform(el, p.x, p.y, p.width, p.height); });
     S.wallShown = look.wall; S.wallPending = null; S.wallError = null;
   }
   function cleanPatch(patch) {
@@ -1902,7 +1733,7 @@
       var c = next(S.c.home.slice(), S.c.recent.slice()), fontChanged = target.font !== S.c.font, reflow = target.apps !== S.c.apps || target.controls !== S.c.controls || fontChanged, frame, fontFrame;
       Object.keys(target).forEach(function (key) { c[key] = target[key]; });
       S.pending = null; S.wallPending = null;
-      if (!opts.transient && changed && !write(c, 'Appearance')) { S.lookError = { type: 'save', patch: changes, row: opts.row || S.appearanceFocus, transient: false }; render(); syncRotation(); return; }
+      if (!opts.transient && changed && !write(c, 'Appearance')) { S.lookError = { type: 'save', patch: changes, row: opts.row || 'bg', transient: false }; render(); syncRotation(); return; }
       if (opts.transient) S.c = c;
       if (reflow) { S.reflow = true; frame = ++reflowToken; }
       if (fontChanged) { S.fontSwitch = true; fontFrame = ++fontSwitchToken; }
@@ -1923,7 +1754,7 @@
       if (token !== wallToken || failed) return;
       failed = true; S.pending = null; S.wallPending = null;
       if (type === 'load') S.wallError = target.wall;
-      S.lookError = { type: type, reason: reason || null, patch: changes, row: opts.row || (type === 'font' ? 'font' : S.appearanceFocus), transient: !!opts.transient, wall: target.wall, font: target.font };
+      S.lookError = { type: type, reason: reason || null, patch: changes, row: opts.row || (type === 'font' ? 'font' : 'bg'), transient: !!opts.transient, wall: target.wall, font: target.font };
       if (type === 'font') log((opts.startup ? 'font fallback: ' : 'Font kept: ') + (opts.startup ? target.font : FONTS[S.c.font].name) + (opts.startup ? '' : ' (' + reason + ')'));
       if (type === 'font' && opts.startup && target.font !== 'manrope') { setLook({ font: 'manrope' }, { transient: true }); return; }
       render(); syncRotation();
@@ -1933,10 +1764,10 @@
       window.requestAnimationFrame(function () { if (!failed && token === wallToken) finish(loadedBundle); });
     }
     // Picture mode shows the photo on any background, so it loads the same bundle.
-    needs = (target.bg === 'photo' || top().id === 'picture') && S.bundleKey !== bundleKey(target) && (!S.shown || S.shown.bg !== 'photo' || target.wall !== S.c.wall || materialApplies(target));
+    needs = (target.bg === 'photo' || !!inStack('picture')) && S.bundleKey !== bundleKey(target) && (!S.shown || S.shown.bg !== 'photo' || target.wall !== S.c.wall || materialApplies(target));
     needsFont = !fontMetrics[target.font]; imageDone = !needs; fontDone = !needsFont;
     if (!needs && !needsFont) { finish(null); return; }
-    S.pending = { patch: changes, target: target, row: opts.row || (needsFont ? 'font' : S.appearanceFocus), transient: !!opts.transient, preview: false };
+    S.pending = { patch: changes, target: target, row: opts.row || (needsFont ? 'font' : 'bg'), transient: !!opts.transient, preview: false };
     if (needs) {
       S.wallPending = target.wall;
       loadBundle(target, token, function (bundle) {
@@ -1991,16 +1822,16 @@
     }, Math.max(10, mode().min * QA.minuteMs - activeMs));
   }
   /* Idle: Picture mode starts after the chosen time without remote or pointer input, counted only
-     while Home is the top view and CleanFrame is visible. Each return to Home starts a new count. */
+     while Home is open and CleanFrame is visible. Each return to Home starts a new count. */
   var idleTimer = 0, idleAt = 0, idleArmed = false, shiftTimer = 0;
   function syncIdle() {
     var min = S.c.idle === 'off' ? 0 : Number(S.c.idle);
     clearTimeout(idleTimer); idleTimer = 0;
-    if (document.hidden || top().id !== 'home' || !min) { idleArmed = false; return; }
+    if (document.hidden || base().id !== 'home' || !min) { idleArmed = false; return; }
     if (!idleArmed) { idleArmed = true; idleAt = Date.now(); }
     idleTimer = setTimeout(function () {
       idleTimer = 0;
-      if (!document.hidden && top().id === 'home' && !busy) { startPicture(); norm(); render(); syncRotation(); }
+      if (!document.hidden && base().id === 'home' && !busy) { startPicture(); norm(); render(); syncRotation(); }
     }, Math.max(10, idleAt + min * QA.minuteMs - Date.now()));
   }
   function touched() { idleAt = Date.now(); if (idleArmed) syncIdle(); }
@@ -2014,18 +1845,22 @@
   function updateClock() {
     clearTimeout(clockTimer);
     if (document.hidden) return;
-    if (top().id === 'home' || top().id === 'picture' || isSettingsDetail(top())) renderCaption(top(), homeState(top()));
+    if (base().id !== 'apps') renderCaption();
     clockTimer = setTimeout(updateClock, 60000 - (Date.now() % 60000) + 30);
   }
   function focusStage() { try { stage.focus({ preventScroll: true }); } catch (e) { stage.focus(); } }
   function after() { norm(); render(); syncRotation(); }
   function goScene(name) {
-    if (top().id === 'wallpaper') cancelWallpaperTimer(top());
-    S.stack = [S.stack[0]]; S.stack[0].f.zone = 'apps'; clearSession(); restoreLook();
+    var s = inStack('settings');
+    if (s) cancelWallpaperTimer(s);
+    endLaunch();
+    S.stack = [S.stack[0]]; S.stack[0].f.zone = 'apps'; S.stack[0].lifted = null; clearSession(); restoreLook();
     if (name === 'apps') openApps();
+    else if (name === 'inputs') openInputs();
+    else if (name === 'picture') startPicture();
     else if (name === 'settings') openSettings();
-    else if (name === 'appearance') { openSettings(); top().f.id = 'background'; S.settingsFocus = 'background'; openAppearance('background'); }
-    else if (name === 'editor') { openSettings(); openEditor('settings'); }
+    else if (name === 'appearance') openSettings('wall');
+    else if (name === 'editor') openSettings('home');
     after();
   }
   function fit() {
@@ -2037,15 +1872,23 @@
   function renderedAction(el) {
     return el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden';
   }
-  function focusedAction() {
-    var root = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('.is-focus[data-action]'), i;
-    for (i = 0; i < els.length; i++) if (renderedAction(els[i])) return els[i].getAttribute('data-action');
+  // The layer that takes keys: the top overlay, the open sheet, or Home.
+  function activeRoot() { var b = base(); return top() !== b ? overlaysEl.lastChild : b.id === 'apps' || b.id === 'settings' ? sheetEl : homeEl; }
+  function focusedEl() {
+    var els = activeRoot().querySelectorAll('.is-focus[data-action]'), i;
+    for (i = 0; i < els.length; i++) if (renderedAction(els[i])) return els[i];
     return null;
   }
+  function focusedAction() { var el = focusedEl(); return el ? el.getAttribute('data-action') : null; }
+  // The focused element's box in stage coordinates, whatever the window's scale.
+  function focusRect() {
+    var el = focusedEl(), r, s, k;
+    if (!el) return { x: 760, y: 440, w: 400, h: 200 };
+    r = el.getBoundingClientRect(); s = stage.getBoundingClientRect(); k = 1920 / s.width;
+    return { x: (r.left - s.left) * k, y: (r.top - s.top) * k, w: r.width * k, h: r.height * k };
+  }
   function activate(action) {
-    var root = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl, els = root.querySelectorAll('[data-action]'), i;
-    if (action === 'appearance.bg' && top().id === 'appearance' && top().group === 'background') action = 'background.wallpaper';
-    if (action === 'settings.appearance' && top().id === 'settings') action = 'settings.group.background';
+    var els = activeRoot().querySelectorAll('[data-action]'), i;
     for (i = 0; i < els.length; i++) if (renderedAction(els[i]) && els[i].getAttribute('data-action') === action) { pointAt(els[i]); return true; }
     return false;
   }
@@ -2065,7 +1908,9 @@
   stage.addEventListener('click', function (ev) {
     var el = pointTarget(ev.target);
     focusStage(); touched();
-    if (top().id === 'picture') { press('wake'); return; }
+    if (holdFired) { holdFired = false; return; }
+    if (S.launching) { press('back'); return; }
+    if (base().id === 'picture') { press('wake'); return; }
     if (el) pointAt(el);
   });
   /* Magic Remote: the pointer moves focus without OK. Movement, not mouseover, drives it, so a
@@ -2073,19 +1918,15 @@
      used) cannot take focus from the remote's keys. */
   var pointerX = -1, pointerY = -1, wheelAt = 0;
   stage.addEventListener('mousemove', function (ev) {
-    var el, t = top(), v = V[t.id], previous, fromApps;
+    var el, t = top(), v = V[t.id];
     if (ev.screenX === pointerX && ev.screenY === pointerY) return;
     pointerX = ev.screenX; pointerY = ev.screenY; touched();
     // A moved pointer leaves Picture mode, after a short grace for the click that started it.
     if (t.id === 'picture') { if (Date.now() - pictureAt > PICTURE_GRACE) press('wake'); return; }
     el = pointTarget(ev.target);
-    if (!el || !v.hover || t.lifted) return;
+    if (!el || !v.hover || S.launching) return;
     norm();
-    previous = S.sel; fromApps = t.id === 'home' && t.f.zone === 'apps';
-    if (v.hover(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id') || el.getAttribute('data-action'))) {
-      if (fromApps && moveDockFocus(t, previous)) return;
-      norm(); render();
-    }
+    if (v.hover(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id'))) { norm(); render(); }
   });
   // The wheel steps through the focused list, at most one item per WHEEL_MS.
   stage.addEventListener('wheel', function (ev) {
@@ -2096,15 +1937,39 @@
     wheelAt = now;
     press(ev.deltaY < 0 ? across ? 'left' : 'up' : across ? 'right' : 'down');
   });
-  var heldKeys = {}, woken = {};
+  /* Hold OK opens the menu for an app or an input, so on those views OK acts on release. A
+     pointer gets the same menu from a long press or the secondary button. */
+  var heldKeys = {}, woken = {}, okTimer = 0, okCode = 0, pressTimer = 0, holdFired = false;
+  function holdable() {
+    var t = top();
+    return !S.launching && (t.id === 'home' && t.f.zone === 'apps' && !t.lifted || t.id === 'inputs' || t.id === 'apps');
+  }
+  function clearHold() { clearTimeout(okTimer); okTimer = 0; clearTimeout(pressTimer); pressTimer = 0; }
+  function pointHold(target) {
+    var el = pointTarget(target), t = top(), z = el && el.getAttribute('data-z');
+    if (!holdable() || z !== 'app' && z !== 'input' && z !== 'gt') return false;
+    norm();
+    V[t.id].hover(t, z, +el.getAttribute('data-i'), el.getAttribute('data-id'));
+    press('hold');
+    return true;
+  }
+  stage.addEventListener('mousedown', function (ev) {
+    var target = ev.target;
+    clearTimeout(pressTimer); holdFired = false;
+    if (ev.button) return;
+    pressTimer = setTimeout(function () { pressTimer = 0; holdFired = pointHold(target); }, QA.holdMs);
+  });
+  stage.addEventListener('mouseup', function () { clearTimeout(pressTimer); pressTimer = 0; });
+  stage.addEventListener('contextmenu', function (ev) { ev.preventDefault(); clearTimeout(pressTimer); pressTimer = 0; touched(); pointHold(ev.target); });
   document.addEventListener('keydown', function (ev) {
     var code = ev.keyCode, k = KEYS[code];
     if (code === 9) { ev.preventDefault(); return; }
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     touched();
-    // In Picture mode any key returns to Home. That key, and its repeats until release, do nothing else.
-    // A key still held from starting Picture mode (0 or OK) is not a new press.
-    if (woken[code] || top().id === 'picture' && !heldKeys[code]) {
+    // In Picture mode Left and Right change the photo and any other key returns to Home. That key,
+    // and its repeats until release, do nothing else. A key still held from starting Picture mode
+    // (0 or OK) is not a new press.
+    if (woken[code] || base().id === 'picture' && !heldKeys[code] && k !== 'left' && k !== 'right') {
       if (k) ev.preventDefault();
       if (!woken[code]) { woken[code] = true; press('wake'); }
       return;
@@ -2112,10 +1977,18 @@
     if (!k) return;
     ev.preventDefault();
     if (k === 'ok' || k === 'back' || SHORTCUT.test(k)) { if (ev.repeat || heldKeys[code]) return; heldKeys[code] = true; }
+    if (k === 'ok' && holdable()) {
+      okCode = code;
+      okTimer = setTimeout(function () { okTimer = 0; press('hold'); }, QA.holdMs);
+      return;
+    }
     press(k);
   });
-  document.addEventListener('keyup', function (ev) { delete heldKeys[ev.keyCode]; delete woken[ev.keyCode]; });
-  window.addEventListener('blur', function () { heldKeys = {}; woken = {}; });
+  document.addEventListener('keyup', function (ev) {
+    if (okTimer && ev.keyCode === okCode) { clearTimeout(okTimer); okTimer = 0; press('ok'); }
+    delete heldKeys[ev.keyCode]; delete woken[ev.keyCode];
+  });
+  window.addEventListener('blur', function () { heldKeys = {}; woken = {}; clearHold(); });
   window.addEventListener('focus', function () { release(); focusStage(); after(); updateClock(); });
   /* webOS keeps CleanFrame running behind a launched app. When it is shown again after being
      hidden, "Each time Home opens" advances once; window focus alone does not count. */
@@ -2123,16 +1996,17 @@
   function reopened() {
     if (!wasHidden || document.hidden) return;
     wasHidden = false;
-    if (S.c.mode === 'open' && S.c.bg === 'photo' && !S.pending && !isSettingsDetail(top())) setLook({ wall: WALLS[(wallIndex(S.c.wall) + 1) % WALLS.length].id }, { row: 'bg' });
+    if (S.c.mode === 'open' && S.c.bg === 'photo' && !S.pending && base().id !== 'settings') setLook({ wall: WALLS[(wallIndex(S.c.wall) + 1) % WALLS.length].id }, { row: 'bg' });
   }
   document.addEventListener('visibilitychange', function () {
-    heldKeys = {}; woken = {};
-    // Picture mode ends when CleanFrame is hidden, so a return shows Home.
+    heldKeys = {}; woken = {}; clearHold();
+    // Picture mode and the launch screen end when CleanFrame is hidden, so a return shows Home.
     if (document.hidden) {
       wasHidden = true;
       if (top().id === 'picture') pop();
+      endLaunch();
       pauseRotation(); syncIdle(); syncShift(); clearTimeout(clockTimer);
-      if (dockEdgeFrame) { window.cancelAnimationFrame(dockEdgeFrame); dockEdgeFrame = 0; }
+      render();
       releaseArtwork();
     } else {
       restoreArtwork(); release(); reopened(); after(); updateClock(); focusStage();
@@ -2140,49 +2014,65 @@
   });
   document.addEventListener('webOSRelaunch', function () {
     release();
-    if (top().id !== 'home') goScene('home');
+    if (top().id !== 'home' || top().lifted) goScene('home');
     else after();
     reopened();
   });
   window.addEventListener('resize', fit);
 
   /* Readable browser checks use the real state and actions, without fake outcomes. */
-  var NAV = { left: 'left', right: 'right', up: 'up', down: 'down', ok: 'ok', enter: 'ok', back: 'back', escape: 'back', pageup: 'pageup', pagedown: 'pagedown', red: 'red', green: 'green', yellow: 'yellow', blue: 'blue' };
+  var NAV = { left: 'left', right: 'right', up: 'up', down: 'down', ok: 'ok', enter: 'ok', hold: 'hold', back: 'back', escape: 'back', pageup: 'pageup', pagedown: 'pagedown', red: 'red', green: 'green', yellow: 'yellow', blue: 'blue' };
   for (digit = 0; digit <= 9; digit++) NAV[digit] = String(digit);
   QA.state = function () {
-    var out = serialise(S.c), t = top(), item = t.id === 'appearance' ? detailLocation(t).item : null;
-    out.committed = S.c; out.shown = S.shown; out.pending = S.pending; out.view = t.id; out.selected = S.sel;
+    var out = serialise(S.c), t = top(), b = base(), s = inStack('settings'), lift = S.stack[0].lifted || s && s.lifted, row = s ? currentRow(s) : null;
+    function ids(list) { return list.map(function (it) { return it.id; }); }
+    out.committed = S.c; out.shown = S.shown; out.pending = S.pending; out.view = t.id; out.base = b.id; out.selected = S.sel;
     out.focusAction = focusedAction(); out.writes = S.writes; out.failedWrites = S.failed; out.error = S.err;
     out.catalog = { loading: catalog.loading, loaded: catalog.loaded, error: catalog.error, ids: ALPHA.slice() };
     out.fonts = { available: LOOK_VALUES.font.slice(), loaded: Object.keys(fontMetrics).filter(function (id) { return !fontMetrics[id].fallback; }), baselineFallback: !!(fontMetrics.manrope && fontMetrics.manrope.fallback), error: S.lookError && S.lookError.type === 'font' ? S.lookError : null };
     out.rotation = { activeMs: activeMs + (activeSince ? Date.now() - activeSince : 0), active: !!activeSince };
-    out.draft = t.lifted ? { id: t.lifted.id, order: t.lifted.order.slice() } : null;
-    out.settingsGroup = t.id === 'wallpaper' ? 'wallpaper' : t.id === 'appearance' ? t.group : null;
-    out.focusedChoice = item && item.axis ? { axis: item.axis, value: item.value, action: item.action, disabled: item.disabled } : null;
-    out.candidate = out.focusedChoice ? { axis: item.axis, value: item.value, action: item.action, pending: !!S.pending, pendingTarget: S.pending ? S.pending.target : null } : null;
-    out.wallpaperPicker = t.id === 'wallpaper' ? { candidate: WALLS[t.i].id, applied: S.c.wall, shown: S.wallShown, pending: t.previewDue || S.wallPending,
-      queuedApplying: !!t.applyPending, applyPending: t.applyPending, failed: t.failedId, zone: t.f.zone, top: t.top, visible: WALL_VISIBLE, backdrop: IMG.bg.src } : null;
-    out.undo = S.undo.map(function (u) { return u.label; }); out.storageOk = storageOk;
-    out.picture = t.id === 'picture'; out.idleTimer = { armed: idleArmed, running: !!idleTimer };
+    out.draft = lift ? { id: lift.id, order: lift.order.slice() } : null;
+    out.settings = s ? { zone: s.f.zone, category: s.f.cat, row: row ? row.id : null, editor: s.f.cat === 'home' ? { index: s.e.i, item: (editorItems(s)[s.e.i] || {}).id || null, remove: s.e.rm, top: s.etop } : null } : null;
+    out.settingsGroup = s ? s.f.cat : null;
+    out.lookError = S.lookError ? { type: S.lookError.type, row: S.lookError.row } : null;
+    out.wallpaperPicker = s && s.f.cat === 'wall' ? { candidate: WALLS[s.i].id, applied: S.c.wall, shown: S.wallShown, pending: s.previewDue || S.wallPending,
+      queuedApplying: !!s.applyPending, applyPending: s.applyPending, failed: s.failedId, top: s.wtop, visible: WALL_ROWS * WALL_COLS, backdrop: IMG.bg.src } : null;
+    out.grid = b.id === 'apps' ? { ids: ids(gridLayout().cells), index: b.f.i, scroll: b.scroll } : null;
+    out.inputs = t.id === 'inputs' ? { items: inputItems(), index: t.f.i, top: t.top } : null;
+    out.menu = t.id === 'menu' ? { target: t.target, context: t.ctx, items: ids(t.items), index: t.f.i, x: t.x, y: t.y } : null;
+    out.rename = t.id === 'rename' ? { input: t.target, choice: NAME_CHOICES[t.f.j] } : null;
+    out.message = t.id === 'message' ? { title: t.title, line: t.line, note: t.note, buttons: ids(messageButtons(t)), index: t.f.i } : null;
+    out.toast = S.toast && S.toast.on ? { text: S.toast.text, warn: S.toast.warn } : null;
+    out.launching = S.launching ? S.launching.text : null;
+    out.storageOk = storageOk;
+    out.picture = b.id === 'picture'; out.idleTimer = { armed: idleArmed, running: !!idleTimer };
     out.screenShift = { on: shiftOn, x: shiftXY[0], y: shiftXY[1], transform: homeEl.style.transform };
-    out.rename = t.id === 'rename' ? { zone: t.f.zone, input: renameItems()[t.f.i] || null, choice: NAME_CHOICES[t.f.j] } : null;
     return JSON.parse(JSON.stringify(out));
   };
   QA.where = function () {
-    var action = focusedAction(), active = stage.querySelectorAll('.is-focus[data-action]'), count = 0, name = '';
-    Array.prototype.forEach.call(active, function (el) { if (renderedAction(el)) { count++; if (el.getAttribute('data-action') === action) name = el.getAttribute('aria-label') || el.textContent.replace(/\s+/g, ' ').trim(); } });
-    return { view: top().id, settingsGroup: top().id === 'wallpaper' ? 'wallpaper' : top().id === 'appearance' ? top().group : null, focus: name, focusAction: action, focusCount: count, wallpaper: S.wallShown, zone: top().f.zone || null };
+    var action = focusedAction(), active = stage.querySelectorAll('.is-focus[data-action]'), count = 0, name = '', s = inStack('settings');
+    each(active, function (el) { if (renderedAction(el)) { count++; if (el.getAttribute('data-action') === action) name = el.getAttribute('aria-label') || el.textContent.replace(/\s+/g, ' ').trim(); } });
+    return { view: top().id, base: base().id, settingsGroup: s ? s.f.cat : null, focus: name, focusAction: action, focusCount: count, wallpaper: S.wallShown, zone: top().f.zone || null };
   };
   QA.ready = function () { return fontsReady && !S.pending && !!S.shown && S.shown.bg === S.c.bg && S.shown.wall === S.c.wall && S.shown.font === S.c.font; };
   QA.nav = function () { var keys = arguments.length === 1 && Array.isArray(arguments[0]) ? arguments[0] : Array.prototype.slice.call(arguments); keys.forEach(function (key) { if (!NAV[key]) throw new Error('Unknown key'); press(NAV[key]); }); return QA.state(); };
   QA.look = function (patch) { setLook(patch, {}); return QA.state(); };
-  QA.scene = function (name) { if (['home', 'apps', 'settings', 'appearance', 'editor'].indexOf(name) < 0) throw new Error('Unknown view'); goScene(name); return QA.state(); };
+  QA.scene = function (name) { if (['home', 'apps', 'inputs', 'settings', 'picture', 'appearance', 'editor'].indexOf(name) < 0) throw new Error('Unknown view'); goScene(name); return QA.state(); };
   QA.activate = function (action) { return activate(action) ? QA.state() : null; };
-  QA.actions = function () { var view = isSettingsDetail(top()) ? appearanceEl : sheetEl.hidden ? homeEl : sheetEl; return Array.prototype.filter.call(view.querySelectorAll('[data-action]'), renderedAction).map(function (el) { return el.getAttribute('data-action'); }); };
+  QA.actions = function () { return Array.prototype.filter.call(activeRoot().querySelectorAll('[data-action]'), renderedAction).map(function (el) { return el.getAttribute('data-action'); }); };
 
   /* ---------- Start ---------- */
-  cueL.innerHTML = icon('left'); cueR.innerHTML = icon('right');
+  // The version shown in Settings comes from the package's own manifest.
+  function loadVersion() {
+    var x = new XMLHttpRequest();
+    x.onload = function () {
+      var v = '';
+      try { v = String(JSON.parse(x.responseText).version || ''); } catch (e) { v = ''; }
+      if (/^[0-9][0-9A-Za-z.-]{0,20}$/.test(v)) { appVersion = v; render(); }
+    };
+    try { x.open('GET', 'appinfo.json'); x.send(); } catch (e) { appVersion = ''; }
+  }
   initialise();
   setLook({}, { transient: true, startup: true });
-  norm(); render(); fit(); focusStage(); updateClock(); syncRotation();
+  norm(); render(); fit(); focusStage(); updateClock(); syncRotation(); loadVersion();
 })();
