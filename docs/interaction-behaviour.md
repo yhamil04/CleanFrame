@@ -10,7 +10,7 @@ All apps, Settings, the Inputs list and the rename choices show a legend of the 
 - Dock: Left/Right moves through the apps without wrapping. Up reaches the controls; Left/Right moves between them; Down or Back returns to the selected app.
 - List: Up/Down moves through the apps without wrapping. Right reaches the controls; Left/Right moves between them; Left from the first control, Up or Back returns to the selected app.
 - OK opens the selected app. Focus alone never launches anything. Back on a Home app stays on Home; use Settings → TV → LG Home to open LG's launcher.
-- **Hold OK** on an app (about half a second) opens its menu: Open, Move and Remove from Home. Because of this, OK on a Home app, an input or an All apps tile acts when the key is released. Everywhere else OK acts when pressed.
+- **Hold OK** on an app (about half a second) opens its menu: Open, Move and Remove from Home. Because of this, OK on a Home app, an input or an All apps tile acts when the key is released, and another key pressed while OK is down cancels that OK. Everywhere else OK acts when pressed.
 - Move lifts the app. Left/Right (Dock) or Up/Down (List) carries it, OK places it and saves the order, Back puts it back. Other keys wait until the move ends.
 - Number keys 1–9 open the matching Home app. 0 starts Picture mode. Red opens All apps, Green switches to Live TV, Yellow opens Settings → Home apps and Blue opens Settings. These keys work only on Home. A held OK, Back, number or colour key acts once.
 - With icons alone, the app or control in focus still shows its name.
@@ -28,7 +28,7 @@ Inputs opens a list beside its control: Live TV first, then the HDMI and other i
 
 - Up/Down moves through the list; Channel Up/Down move five rows. OK switches to the input, with a "Switching to …" screen.
 - Back closes the list. So does moving past the end nearest the control: Up from the first row in the Dock layout, Down from the last row in the List layout.
-- Hold OK opens the input's menu: Open, Add to Home or Remove from Home, and Rename.
+- Hold OK opens the input's menu: Switch to it, Add to Home or Remove from Home, and Rename. On a row with no menu (Live TV before the TV answers, or Try again) a long OK acts as OK.
 - Rename offers the TV's own name and eleven presets (PlayStation, Xbox, Nintendo Switch, Apple TV, Set-top box, Blu-ray, Games console, PC, Soundbar, Chromecast, Fire TV) in three columns. OK uses the focused name; Back cancels. There is no on-screen keyboard. The chosen name is used on Home, in Inputs, All apps, Settings and in error messages. The input keeps its icon and its alphabetical place under the TV's own name.
 - If the TV's list cannot be read, the list says so and offers Try again.
 
@@ -38,7 +38,7 @@ All apps is a full screen with two sections, **Apps** and **Inputs**, each in al
 
 - Arrows move through the grid without wrapping; Up and Down cross between the sections by the nearest column. Channel Up/Down move three rows. The grid scrolls to keep focus in view.
 - OK opens the app or input. Back returns to Home.
-- Hold OK opens the menu: Open, Add to Home or Remove from Home, and Rename for an input. An app added back in the same session returns to its previous place; another app goes to the end.
+- Hold OK opens the menu: Open (Switch to it for an input), Add to Home or Remove from Home, and Rename for an input. An app added back in the same session returns to its previous place; another app goes to the end.
 - Known brands use bundled marks. Other apps use the TV's icon when the launch-point list provides one, with initials as a fallback.
 
 Discovery: CleanFrame first asks for the TV's launch-point list (`listLaunchPoints`), leaving out CleanFrame itself and LG system screens. On webOS 5 a developer app is denied that list, so CleanFrame checks a fixed list of known app and input IDs in `app/device.js` with `getAppLoadStatus` and shows those that exist. An app installed later appears only if its ID is in that list. While the TV answers the screen says "Finding your apps"; any other failure shows the reason with Try again and keeps the saved Home apps; an empty answer says "No apps found".
