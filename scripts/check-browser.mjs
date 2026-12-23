@@ -352,9 +352,8 @@ try {
     await page({ catalogFailure: true, launchMs: 4000 });
     await nav('up', 'ok'); await loaded(); s = await state();
     check('A failed read still offers Live TV, and Try again', same(s.inputs.items, ['@livetv', '@retry']) && (await actions()).includes('inputs.retry'), s.inputs);
-    check('The placeholder has no menu', (await nav('hold')).view === 'inputs');
-    s = await nav('ok'); await answered(1);
-    check('Live TV works before the TV lists its inputs', s.launching === 'Switching to Live TV' && same(await launches(), [LIVETV]), s.launching);
+    s = await nav('hold'); await answered(1);
+    check('Live TV works before the TV lists its inputs, even on a long OK', s.launching === 'Switching to Live TV' && s.view !== 'menu' && same(await launches(), [LIVETV]), s.launching);
     await nav('back'); await nav('ok'); await loaded();
     await tv({ catalogFailure: false });
     await nav('down', 'ok'); await loaded(); s = await state();
@@ -452,6 +451,8 @@ try {
     await page({ catalogFailure: true }); await allApps();
     s = await state();
     check('A failed read says so and offers Try again', await text('#sheet .aa-state h2') === 'Couldn’t read the TV’s apps' && !!s.catalog.error && (await actions()).includes('apps.retry') && s.grid.ids.length === 0, s.catalog);
+    await nav('hold'); await loaded();
+    check('A long OK tries again too', same(await lastOptions(), { fresh: true }) && !!(await state()).catalog.error);
     await tv({ catalogFailure: false });
     await nav('ok'); await loaded(); s = await state();
     check('OK tries again with a fresh read', s.grid.ids.length === 14 && !s.catalog.error && same(await lastOptions(), { fresh: true }) && (await where()).focusCount === 1, s.grid);
@@ -848,6 +849,9 @@ try {
     await tap(27);
     await tap(99); await answered(3);
     check('So does the number pad', (await launches())[2] === 'amazon');
+    await tap(27);
+    await key(13); await tap(39); await key(13, 'keyup');
+    check('An arrow pressed while OK is down cancels that OK', !(await state()).launching && (await launches()).length === 3);
     await closePage();
 
     await page({ holdMs: 120, launchMs: 4000 });
@@ -862,6 +866,10 @@ try {
     check('Red opens All apps', (await state()).view === 'apps');
     await tap(8);
     check('Backspace is Back', (await state()).view === 'home');
+    await tap(403); await key(13);
+    await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+    await current.waitForTimeout(250); await key(13, 'keyup');
+    check('The Home button drops an OK that is still down', (await state()).view === 'home' && (await launches()).length === 1);
     await tap(406); await tap(39);
     check('Blue opens Settings and Right enters', (await state()).settings.zone === 'detail');
     await key(27); await key(27, 'keydown', { repeat: true }); await key(27);
@@ -903,6 +911,11 @@ try {
     check('The secondary button opens its menu', s.view === 'menu' && s.menu.target === EXTRA2 && !s.launching, s.menu);
     await current.mouse.click(30, 30);
     check('A click outside closes the menu', (await state()).view === 'apps');
+    await current.evaluate(() => document.querySelector('#sheet [data-z="gt"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    await current.waitForFunction(() => document.querySelector('#overlays .menu'));
+    const beside = await current.evaluate(() => Math.round(document.querySelector('#overlays .menu').getBoundingClientRect().left - document.querySelector('#sheet [data-z="gt"]').getBoundingClientRect().right));
+    check('A menu opened where the pointer rests sits beside that tile', beside > 0 && beside < 40, beside);
+    await current.mouse.click(30, 30);
     [x, y] = await centre('apps.open.' + EXTRA2); await current.mouse.click(x, y); await answered(1);
     check('A click opens the app', (await state()).launching === 'Opening Morning News' && same(await launches(), [EXTRA2]));
     await current.mouse.click(960, 540);
@@ -942,6 +955,11 @@ try {
     const from = (await state()).selected;
     await current.waitForTimeout(200); await current.mouse.wheel(0, 100);
     check('The wheel steps down the list', (await state()).selected !== from);
+    [x, y] = await centre('util.apps'); await current.mouse.move(x, y);
+    check('The pointer reaches the controls beside the list', (await state()).focusAction === 'util.apps' && (await where()).focusCount === 1);
+    await current.mouse.click(x, y); await loaded();
+    check('...and a click opens them', (await state()).view === 'apps');
+    await nav('back');
     await nav('0'); await current.mouse.click(700, 500);
     check('A click leaves Picture mode', !(await state()).picture);
     await nav('0'); await current.waitForTimeout(650); await current.mouse.move(820, 620);

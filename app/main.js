@@ -657,8 +657,8 @@
       if (k === 'up') { if (t.f.i > 0) t.f.i--; else if (!list) pop(); }
       else if (k === 'down') { if (t.f.i < items.length - 1) t.f.i++; else if (list) pop(); }
       else if (k === 'back') pop();
-      else if (k === 'ok') inputOpen(id);
-      else if (k === 'hold' && app(id)) openMenu(id, 'inputs');
+      else if (k === 'ok' || k === 'hold' && !app(id)) inputOpen(id);
+      else if (k === 'hold') openMenu(id, 'inputs');
     },
     point: function (t, z, i) {
       var items = inputItems();
@@ -825,7 +825,7 @@
     key: function (t, k) {
       var cells = gridLayout().cells, i = t.f.i, c = cells[i];
       if (k === 'back') { pop(); return; }
-      if (!c) { if (k === 'ok' && catalog.error) refreshCatalog(true); return; }
+      if (!c) { if ((k === 'ok' || k === 'hold') && catalog.error) refreshCatalog(true); return; }
       if (k === 'left') { if (c.col > 0) t.f.i--; }
       else if (k === 'right') { if (cells[i + 1] && cells[i + 1].y === c.y) t.f.i++; }
       else if (k === 'up') t.f.i = gridMove(cells, i, -1);
@@ -1949,7 +1949,7 @@
     var el = pointTarget(target), t = top(), z = el && el.getAttribute('data-z');
     if (!holdable() || z !== 'app' && z !== 'input' && z !== 'gt') return false;
     norm();
-    V[t.id].hover(t, z, +el.getAttribute('data-i'), el.getAttribute('data-id'));
+    if (V[t.id].hover(t, z, +el.getAttribute('data-i'), el.getAttribute('data-id'))) { norm(); render(); }
     press('hold');
     return true;
   }
@@ -1982,6 +1982,7 @@
       okTimer = setTimeout(function () { okTimer = 0; press('hold'); }, QA.holdMs);
       return;
     }
+    clearHold();
     press(k);
   });
   document.addEventListener('keyup', function (ev) {
@@ -2013,7 +2014,7 @@
     }
   });
   document.addEventListener('webOSRelaunch', function () {
-    release();
+    clearHold(); release();
     if (top().id !== 'home' || top().lifted) goScene('home');
     else after();
     reopened();
