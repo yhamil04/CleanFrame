@@ -46,6 +46,10 @@ On webOS 5 a developer app is denied `listApps`, `listLaunchPoints`, `getAppInfo
 
 To test an ID, open CleanFrame, run `npm run webos:inspect` and evaluate a `getAppLoadStatus` call through `PalmServiceBridge` in the inspector console. The reply is `{"exist": true}` when the app is installed. This launches nothing.
 
+## Home integration
+
+CleanFrame declares the `home` app category so a compatible [Home Chooser](https://github.com/webosbrew/home-chooser/blob/main/docs/launcher-api.md) installation can list it. It requests no Home Chooser service permissions. The category alone does not change LG’s Home button or startup settings. On webOS 5, closing the last app can still return to Live TV.
+
 ## Limits without root
 
 The remote's Home button and Back inside another app go to LG's own Home, not CleanFrame. A developer app cannot intercept those keys, replace the launcher or see which app is in front. Remapping Home or starting CleanFrame at power-on needs root (for example Homebrew Channel) and is outside this project. Public exploits list webOS 5 firmware from 5.4.0 (RootMyTV) or the latest releases (faultmanager) as patched. Check [CanI.RootMy.TV](https://cani.rootmy.tv/) before considering root.

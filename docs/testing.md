@@ -35,7 +35,7 @@ Run these only under a task that includes TV testing. Announce any installation 
 
 1. Move in both directions through each layout and Settings; check focus, response and readable labels from the sofa.
 2. Launch a Home app and return through Quick Access or the LG app bar; check the selected app is kept. Streaming apps handle their own Back.
-3. Check Live TV, All apps (All apps and Inputs pages), Settings → LG TV → LG Home and TV settings, and Back → Leave Home? → LG Home; verify the visible destinations.
+3. Check Live TV, All apps (All apps and Inputs pages), Settings → LG TV → LG Home and TV settings. Verify Back remains on the selected app in List and Dock, and relaunching from Settings returns to Home.
 4. Check saved appearance, app order and wallpaper after relaunch. Check timed rotation pauses while a panel is open or CleanFrame is in the background.
 
 Browser CPU throttling is a development comparison, not a TV performance measurement.

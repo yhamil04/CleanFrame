@@ -1,6 +1,6 @@
 # Reference TV and verification status
 
-These results describe the maintainer's LG TV. Other models, webOS versions and regions need their own checks. Repository-only work must not contact the TV.
+These results describe the original Developer Mode tests on the maintainer's LG TV. Other models, webOS versions and regions need their own checks. Repository-only work must not contact the TV.
 
 ## Reference TV
 
@@ -27,10 +27,16 @@ The default Home app IDs, Netflix (`netflix`), YouTube (`youtube.leanback.v4`), 
 
 ## Known limits
 
-On webOS 5 a developer app is denied the installed-app and launch-point lists, so All apps uses a fixed list of known IDs. The remote's Home button and Back inside other apps go to LG's Home; CleanFrame cannot start itself at power-on without root; with Quick Start+ the TV resumes it if it was open when the TV was turned off. See [LG webOS](webos.md).
+On webOS 5 a developer app is denied the installed-app and launch-point lists, so All apps uses a fixed list of known IDs. In the original Developer Mode setup, the remote's Home button and Back inside other apps go to LG's Home; CleanFrame cannot start itself at power-on without root; with Quick Start+ the TV resumes it if it was open when the TV was turned off. See [LG webOS](webos.md).
+
+## Separate default Home test
+
+On a TV configured with CleanFrame as the default Home app, the owner confirmed the 0.6.2 Dock looked right and reported slow navigation. With 0.6.3, the TV reported Stremio in the foreground after the first number shortcut and CleanFrame after the Home key. This checks app switching only. The package does not set the default Home preference.
 
 ## Not yet confirmed
 
 Record a result here only after the owner has seen it on the TV. Command success (install or launch returning without error) is not a visible result. Browser checks establish source behaviour; CPU-throttled Chromium timings are not TV benchmarks. Current browser checks are described in [testing](testing.md).
+
+For 0.6.3, check Home Chooser discovery, relaunch from a panel, Back in List and Dock, and how responsive the Magic Remote feels on the physical TV.
 
 Every feature added in 0.6.1 has been confirmed on the reference TV. Still to check: whether CleanFrame comes back after a full power cut.

@@ -1,8 +1,9 @@
 {
   "id": "com.example.cleanframe",
-  "version": "0.6.1",
+  "version": "0.6.4",
   "vendor": "CleanFrame for LG",
   "type": "web",
+  "appCategory": ["home"],
   "main": "index.html",
   "title": "CleanFrame",
   "icon": "icon-80.png",
