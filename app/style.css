@@ -2,7 +2,7 @@
 :root{
   --ink:#f4f4f1;
   --ease:cubic-bezier(.2,.7,.2,1);
-  --t:180ms;
+  --t:100ms;
   --plate:linear-gradient(170deg,rgba(255,255,255,.30),rgba(255,255,255,.16) 58%,rgba(255,255,255,.22));
   --plate-edge:inset 0 1px 0 rgba(255,255,255,.34);
   --lift:linear-gradient(170deg,rgba(255,255,255,.44),rgba(255,255,255,.27) 58%,rgba(255,255,255,.34));
@@ -101,7 +101,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .shelf.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 132px),rgba(0,0,0,.2));mask-image:linear-gradient(to left,#000 calc(100% - 132px),rgba(0,0,0,.2))}
 .shelf.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,rgba(0,0,0,.2),#000 132px,#000 calc(100% - 132px),rgba(0,0,0,.2));mask-image:linear-gradient(to right,rgba(0,0,0,.2),#000 132px,#000 calc(100% - 132px),rgba(0,0,0,.2))}
 .track{position:absolute;left:0;top:0;height:232px;transition:transform var(--t) var(--ease);will-change:transform}
-.plate{position:absolute;left:0;top:16px;width:288px;height:200px;border-radius:32px;opacity:0;transition:transform var(--t) var(--ease),opacity 120ms linear;will-change:transform}
+.plate{position:absolute;left:0;top:16px;width:288px;height:200px;border-radius:32px;opacity:0;transition:opacity 80ms linear;will-change:transform}
 .plate.on-focus{opacity:1;background:var(--plate);box-shadow:var(--plate-edge)}
 .plate.on-sel{opacity:1;background:rgba(255,255,255,.11)}
 .m-frost .dock .plate.on-focus{background:linear-gradient(170deg,rgba(255,255,255,.26),rgba(255,255,255,.08) 58%,rgba(255,255,255,.10))}
@@ -212,7 +212,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000}
 .grid-before,.grid-after{left:940px}
 .grid-before{top:192px}
 .grid-after{top:976px}
-.grid-in{position:absolute;left:0;top:0;width:1696px;transition:transform 220ms var(--ease);will-change:transform}
+.grid-in{position:absolute;left:0;top:0;width:1696px;transition:transform var(--t) var(--ease);will-change:transform}
 .gt{position:absolute;left:0;top:0;width:320px;height:216px;border-radius:32px;transition:background-color 140ms linear}
 .gt.is-focus{background:var(--plate);box-shadow:var(--plate-edge)}
 .gt .mark{position:absolute;left:100px;top:30px;opacity:.88;transition:opacity 160ms linear,transform var(--t) var(--ease)}

@@ -1,6 +1,6 @@
 {
   "name": "cleanframe",
-  "version": "0.6.1",
+  "version": "0.6.4",
   "private": true,
   "description": "CleanFrame for LG webOS: a quiet, remote-first home screen. A port of Nathan Clark's CleanFrame for Samsung The Frame.",
   "scripts": {

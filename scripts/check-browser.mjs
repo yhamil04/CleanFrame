@@ -243,6 +243,27 @@ try {
     await page({ seed: baseline({ mode: 'open' }), storageFailure: true });
     check('Failed open-mode write retains prior photo', (await state()).wallpaper === walls[0].id && (await stored()).wallpaper === walls[0].id);
   });
+  await run('Dock focus moves without measuring a stationary row', async () => {
+    const dock = PRIMARY.concat(KNOWN_EXTRAS.map(([id]) => id));
+    await page({ seed: baseline({ dock }) });
+    await current.waitForTimeout(300);
+    const move = await current.evaluate(() => {
+      const original = Element.prototype.getBoundingClientRect;
+      let reads = 0;
+      Element.prototype.getBoundingClientRect = function () { reads++; return original.call(this); };
+      try { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true })); }
+      finally { Element.prototype.getBoundingClientRect = original; }
+      const plate = document.getElementById('plate'), tile = document.querySelector('.tile.is-focus');
+      return { reads, aligned: Math.abs(plate.getBoundingClientRect().left - tile.getBoundingClientRect().left) < 1, ...ShoreQA.where() };
+    });
+    check('Focus and highlight move together on the first frame', !move.reads && move.aligned && move.focusCount === 1 && move.focusAction === 'home.app.youtube', move);
+    for (const [direction, end] of [['right', dock.at(-1)], ['left', dock[0]]]) {
+      await nav(...dock.map(() => direction));
+      await current.waitForTimeout(250);
+      const where = await call('where');
+      check('Held ' + direction + ' reaches a visible end tile', where.focusCount === 1 && where.focusAction === 'home.app.' + end && await current.locator('.tile.is-focus:not(.is-outside-icon)').count() === 1, where);
+    }
+  });
   await run('Real catalogue and native launch boundary', async () => {
     await page(); await library();
     const names = await current.locator('[data-action^="apps.open."] .label').allTextContents();
@@ -265,9 +286,17 @@ try {
     await current.waitForFunction(() => __tv.calls.length === 5);
     check('TV settings opens the webOS settings app', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.palm.app.settings');
     await current.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await scene('home'); await nav('back'); await nav('right', 'ok');
-    await current.waitForFunction(() => __tv.calls.length === 6);
-    check('Leave Home opens LG Home', (await current.evaluate(() => __tv.calls.at(-1))).id === 'com.webos.app.home');
+    for (const layout of ['dock', 'list']) {
+      await scene('home'); await look({ layout }); await nav(layout === 'dock' ? 'right' : 'down');
+      const selected = (await state()).selected;
+      await current.keyboard.press('Escape');
+      await nav('back');
+      const where = await call('where');
+      check('Back stays on Home with no launch in ' + layout, where.view === 'home' && where.focusCount === 1 && (await state()).selected === selected && (await current.evaluate(() => __tv.calls.length)) === 5, where);
+      await group('tv');
+      await current.evaluate(() => document.dispatchEvent(new Event('webOSRelaunch')));
+      check('Relaunch closes Settings and keeps selection in ' + layout, (await state()).view === 'home' && (await state()).selected === selected && (await call('where')).focusCount === 1);
+    }
     await current.evaluate(() => { window.dispatchEvent(new Event('focus')); __tv.launchFailure = true; });
     await scene('home'); await act('home.app.netflix'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
     check('Launch failure is shown', /could not|unavailable|try again/i.test(await current.locator('#stage').innerText()));
@@ -870,6 +899,36 @@ try {
     await current.keyboard.up('Escape'); await current.keyboard.press('Escape');
     check('Released Back reaches Home', (await call('where')).view === 'home');
   });
+  await run('Background Home releases secondary artwork and restores focus', async () => {
+    await page();
+    const images = () => current.evaluate(() => [...document.querySelectorAll('#photo,#matImg,#sheetBg,.ph-field-img')].filter(el => el.hasAttribute('src')).map(el => el.id).sort());
+    for (const layout of ['dock', 'list']) {
+      await look({ bg: 'photo', layout, focus: 'glass', material: 'soft' });
+      await nav(layout === 'dock' ? 'right' : 'down');
+      const before = await images(), focus = await call('where'), saved = await stored();
+      await current.evaluate(() => __setHidden(true));
+      const kept = await images();
+      check('Hidden ' + layout + ' keeps the first visible frame ready', same(kept, layout === 'dock' ? ['matImg', 'photo'] : ['phFieldImg', 'phFieldImgAlt', 'photo', 'utFieldImg', 'utFieldImgAlt']), kept);
+      await current.evaluate(() => __setHidden(false));
+      await current.waitForFunction(() => [...document.querySelectorAll('#photo,#matImg,#sheetBg,.ph-field-img')].every(el => el.complete && el.naturalWidth));
+      check(layout + ' restores all images without changing selection or saved preferences', same(before, await images()) && same(focus, await call('where')) && same(saved, await stored()));
+    }
+    await look({ layout: 'dock', material: 'frost' });
+    await current.evaluate(() => __setHidden(true));
+    check('Shared material stays available while hidden', (await images()).length === 6);
+    await current.evaluate(() => __setHidden(false));
+    await look({ material: 'soft' });
+    await nav('up');
+    await current.evaluate(() => __setHidden(true));
+    check('Home controls keep their visible lens', (await images()).includes('utFieldImg'));
+    await current.evaluate(() => __setHidden(false));
+    await scene('settings');
+    const before = await images();
+    await current.evaluate(() => __setHidden(true));
+    check('A hidden panel keeps its backdrop', same(before, await images()));
+    await current.evaluate(() => __setHidden(false));
+    check('The restored panel keeps one focus', (await call('where')).focusCount === 1);
+  });
   await run('Rotation pauses and warm return', async () => {
     await page({ minuteMs: 120 });
     await group('background'); await act('background.rotation'); await act('rotation.5'); await scene('home');
@@ -991,9 +1050,11 @@ try {
     await group('layout'); const snapshot = await settingsSnapshot(); const radio = (await radios()).find(r => r.checked === 'false' && !r.disabled);
     where = await hover(radio.action);
     check('Appearance choice hover focuses without applying', where.focusAction === radio.action && same(await settingsSnapshot(), snapshot) && where.focusCount === 1, where);
-    await scene('home'); await nav('back'); where = await hover('message.tvhome');
-    check('Message button hover focuses without opening', where.focusAction === 'message.tvhome' && where.view === 'message' && (await current.evaluate(() => __tv.calls.length)) === 0, where);
-    await current.locator('[data-action="message.stay"]').click();
+    await scene('home'); await current.evaluate(() => { __tv.launchFailure = true; });
+    await act('home.app.netflix'); await current.waitForFunction(() => ShoreQA.where().view === 'message');
+    where = await hover('message.back');
+    check('Hovering over Back keeps the error open', where.focusAction === 'message.back' && where.view === 'message' && where.focusCount === 1, where);
+    await current.locator('[data-action="message.back"]').click();
     check('A pointer click still activates', (await call('where')).view === 'home');
   });
   await run('Wheel steps through the focused list', async () => {

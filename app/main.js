@@ -63,9 +63,6 @@
   // Brand marks that a saved non-default app may keep.
   var SAVED_MARKS = ['hbomax', 'spotify', 'tubi', 'applemusic', 'appletv', 'stremio', 'viaplay', 'itvx', 'twitch', 'input-hdmi', 'input-tv'];
   var UTIL = { tv: ['Live TV', 'tv'], apps: ['All apps', 'apps'], settings: ['Settings', 'settings'] };
-  var MSG = {
-    leave: { title: 'Leave Home?', line: 'Open LG Home?', note: '', actions: [['stay', 'Stay'], ['tvhome', 'LG Home']] }
-  };
   var SVG = {
     apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
     settings: '<path d="m9 3-.6 2.4-2 1.2L4 6l-2 3.5L3.8 11v2L2 14.5 4 18l2.4-.6 2 1.2L9 21h6l.6-2.4 2-1.2 2.4.6 2-3.5-1.8-1.5v-2L22 9.5 20 6l-2.4.6-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3.2"/>',
@@ -465,7 +462,7 @@
   var busy = false, busyTimer = 0;
   function release() { busy = false; clearTimeout(busyTimer); S.press = null; }
   function message(title, line, note) {
-    push({ id: 'message', msg: 'error', content: { title: title, line: line, note: note || '', actions: [['back', 'Back']] }, f: { b: 0 } });
+    push({ id: 'message', title: title, line: line, note: note || '', f: {} });
   }
   function perform(title, run) {
     if (busy) return;
@@ -473,7 +470,7 @@
     run(function (err) {
       release();
       if (err) message(title, err.message || 'The TV could not open this screen.', err.detail || '');
-      render(); syncRotation();
+      if (!document.hidden) { render(); syncRotation(); }
     });
   }
   // The last Home app is remembered only once the TV has accepted the launch.
@@ -537,7 +534,6 @@
     var action = S.detailFocus[group] || (axis ? 'choice.' + axis + '.' + S.c[axis] : group === 'rotation' ? 'rotation.' + S.c.mode : group === 'picture' ? 'picture.start' : 'tv.home');
     push({ id: 'appearance', group: group, f: { action: action } });
   }
-  function openMessage(key) { push({ id: 'message', msg: key, f: { b: 0 } }); }
   function openApps() {
     var e = { id: 'apps', mode: 'browse', top: 0, f: { zone: 'grid', i: 0, h: 0 } };
     e.f.i = Math.max(0, appsItems(e).indexOf(S.appsFocus));
@@ -576,7 +572,6 @@
       }
       f.zone = 'apps';
       if (k === x.out) { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
-      else if (k === 'back') openMessage('leave');
       else if (!h.length) { if (k === 'ok') addAppsRoute(); }
       else if (k === x.prev && i > 0) setSel(h[i - 1]);
       else if (k === x.next && i < h.length - 1) setSel(h[i + 1]);
@@ -625,7 +620,6 @@
     if (k === 'up' && i > 0) setSel(h[i - 1]);
     else if (k === 'right') { f.zone = 'util'; f.u = clamp(S.lastUtil, 0, U.length - 1); }
     else if (k === 'down' && i < h.length - 1) setSel(h[i + 1]);
-    else if (k === 'back') openMessage('leave');
     else if (k === 'ok') { if (h.length) launch(S.sel); else addAppsRoute(); }
   }
 
@@ -1170,18 +1164,10 @@
       }); });
     }
   };
-  function messageContent(t) { return t.content || MSG[t.msg]; }
   V.message = {
     sheet: true,
-    key: function (t, k) {
-      var A = messageContent(t).actions, a;
-      if (k === 'left') t.f.b = Math.max(0, t.f.b - 1);
-      else if (k === 'right') t.f.b = Math.min(A.length - 1, t.f.b + 1);
-      else if (k === 'back') pop();
-      else if (k === 'ok') { a = A[t.f.b][0]; pop(); if (a === 'tvhome') perform('LG Home', FrameDevice.home); }
-    },
-    point: function (t, z, i) { if (z === 'act') { t.f.b = i; this.key(t, 'ok'); } },
-    hover: function (t, z, i) { if (z !== 'act' || t.f.b === i) return false; t.f.b = i; return true; }
+    key: function (t, k) { if (k === 'ok' || k === 'back') pop(); },
+    point: function (t, z) { if (z === 'act') pop(); }
   };
 
   /* ---------- Dispatch ---------- */
@@ -1189,9 +1175,10 @@
   /* Channel Up/Down page through the open list; digits and colour keys act only on Home. */
   function press(k) {
     norm();
-    var t = top(), v = V[t.id];
+    var t = top(), v = V[t.id], previous = S.sel;
     if (k === 'pageup' || k === 'pagedown') { if (v.page) v.page(t, k === 'pageup' ? -1 : 1); }
     else if (!SHORTCUT.test(k) || t.id === 'home') v.key(t, k);
+    if (t.id === 'home' && (k === 'left' || k === 'right') && moveDockFocus(t, previous)) return;
     norm();
     render();
     syncRotation();
@@ -1420,7 +1407,7 @@
     return body + (S.c.apps === 'icons' ? '' : '<span class="label" style="font-size:' + dockLabelSize(a.id) + 'px;top:' + ((S.c.apps === 'text' ? 28 : 128) + fontShift('primary', dockLabelSize(a.id))) + 'px"><span class="label-ink">' + esc(nameOf(a)) + '</span></span>');
   }
   /* A wide label can reach the shelf before its icon. Check the rendered icon box,
-     including during the track's 180ms transition, so both disappear together. */
+     including during the track's transition, so both disappear together. */
   function syncDockEdges() {
     var broad = S.c.layout === 'dock', clip = shelf.getBoundingClientRect(), changes = [];
     Array.prototype.forEach.call(track.querySelectorAll('.tile'), function (tile) {
@@ -1438,8 +1425,25 @@
     if (Date.now() < dockEdgeUntil) dockEdgeFrame = window.requestAnimationFrame(trackDockEdges);
   }
 
+  // A move inside a stationary shelf only changes focus. Keep the full
+  // render for scrolling, including the edge clipping during the transition.
+  function moveDockFocus(t, previous) {
+    var hs, g, off;
+    if (t.f.zone !== 'apps' || S.c.layout !== 'dock' || S.err || S.press || S.reflow) return false;
+    if (previous === S.sel) return true;
+    hs = homeState(t); g = dockGeom(hs.items.length); off = scroll.off * g.pitch;
+    if (dockOffset(hs.items.length, hs.i, g) !== off) return false;
+    track._k[previous].classList.remove('is-focus');
+    track._k[S.sel].classList.add('is-focus');
+    plate.style.transform = 'translate3d(' + (hs.i * g.pitch) + 'px,0,0)';
+    dockAnchorCenter = g.x + 16 + hs.i * g.pitch - off + g.tw / 2;
+    renderCaption(t, hs);
+    renderAppFocusName(hs);
+    return true;
+  }
+
   function renderDock(hs) {
-    var items = hs.items, n = items.length, empty = !n, g = dockGeom(empty ? -1 : n);
+    var items = hs.items, n = items.length, empty = !n, g = dockGeom(empty ? -1 : n), oldTransform = track.style.transform;
     var anchor = clamp(hs.i, 0, Math.max(0, n - 1)), off = empty ? 0 : dockOffset(n, anchor, g);
     var tileFocus = hs.zone === 'apps', tileSel = hs.zone === 'util' || hs.zone === 'preview';
 
@@ -1464,8 +1468,8 @@
     });
     track.style.transform = 'translate3d(' + (-off) + 'px,0,0)';
     syncDockEdges();
-    if (g.broad) {
-      dockEdgeUntil = Date.now() + 220;
+    if (g.broad && oldTransform !== track.style.transform) {
+      dockEdgeUntil = Date.now() + 140;
       if (!dockEdgeFrame) dockEdgeFrame = window.requestAnimationFrame(trackDockEdges);
     }
     plate.className = 'plate' + (empty || hs.zone === null ? '' : tileFocus ? ' on-focus' : tileSel ? ' on-sel' : '');
@@ -1547,13 +1551,13 @@
     else sheetView.removeAttribute('aria-modal');
     sceneEl.setAttribute('aria-hidden', sheet || isSettingsDetail(t) ? 'true' : 'false');
     if (!sheet) { sheetView.innerHTML = ''; sheetKey = ''; return; }
-    key = t.id + '|' + (t.mode || '') + '|' + (t.msg || '') + '|' + S.c.bg;
+    key = t.id + '|' + (t.mode || '') + '|' + S.c.bg;
     if (key !== sheetKey) {
       sheetView.innerHTML = FRAMES[t.id](t);
       sheetKey = key; slotEls = {};
       Array.prototype.forEach.call(sheetView.querySelectorAll('[data-slot]'), function (el) { slotEls[el.getAttribute('data-slot')] = el; });
     }
-    FILLS[t.id](t, slotEls);
+    if (t.id !== 'message') FILLS[t.id](t, slotEls);
   }
   function renderAppearance(t) {
     appearanceEl.hidden = !isSettingsDetail(t);
@@ -1642,7 +1646,7 @@
     if (isSettingsDetail(t) || t.id === 'picture') { focusStatus.className = 'focus-status'; return; }
     var root = sheetEl.hidden ? homeEl : sheetEl, active = root.querySelectorAll('.is-focus[data-action]'), target = null, text = S.err ? 'Not saved. OK tries again.' : '', i, r, sr, scale, x, y, w, solid, photoFree;
     Array.prototype.forEach.call(stage.querySelectorAll('.has-local-status'), function (el) { el.className = el.className.replace(/\s+has-local-status/g, ''); });
-    for (i = 0; i < active.length; i++) if (renderedAction(active[i])) { target = active[i]; break; }
+    for (i = 0; text && i < active.length; i++) if (renderedAction(active[i])) { target = active[i]; break; }
     if (!target || !text) { focusStatus.className = 'focus-status'; return; }
     if (target.parentNode === utilsEl && utilsEl.className.indexOf('is-icons') >= 0) { renderUtilFocusLabel(target); focusStatus.className = 'focus-status'; return; }
     // A List row's status sits beside its plate; a Dock tile's sits below it.
@@ -1684,8 +1688,7 @@
     },
     settings: function () { return '<h2 class="s-title">Settings</h2><div class="settings-overview" data-slot="list"></div><p class="settings-overview-hint"><span class="remote-key">OK</span><span>Open selected group</span></p>'; },
     message: function (t) {
-      var m = messageContent(t);
-      return '<h2 class="msg-title">' + esc(m.title) + '</h2><p class="msg-line">' + esc(m.line) + '</p><p class="msg-note">' + esc(m.note) + '</p><div class="msg-acts" data-slot="acts"></div>';
+      return '<h2 class="msg-title">' + esc(t.title) + '</h2><p class="msg-line">' + esc(t.line) + '</p><p class="msg-note">' + esc(t.note) + '</p><div class="msg-acts"><button type="button" tabindex="-1" class="btn is-focus" data-z="act" data-action="message.back"><span>Back</span></button></div>';
     }
   };
   function gridTileHtml(id) {
@@ -1806,11 +1809,6 @@
         row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', String(on)); row.setAttribute('aria-label', it.name || 'Original name');
         attrs(row, 'rname', j, 'rename.name.' + j);
       });
-    },
-    message: function (t, el) {
-      setHTML(el.acts, messageContent(t).actions.map(function (a, i) {
-        return '<button type="button" tabindex="-1" class="btn' + (i === t.f.b ? ' is-focus' : '') + '" data-z="act" data-i="' + i + '" data-action="message.' + a[0] + '"><span>' + a[1] + '</span></button>';
-      }).join(''));
     }
   };
 
@@ -1822,7 +1820,7 @@
   function makeImg(cls, src) { var im = document.createElement('img'); im.className = cls; im.alt = ''; im._src = src; im.src = src; return im; }
   function whenReady(im, done) {
     var fin = false, timer = setTimeout(function () { finish(false); }, 8000);
-    function finish(ok) { if (fin) return; fin = true; clearTimeout(timer); done(ok); }
+    function finish(ok) { if (fin) return; fin = true; clearTimeout(timer); im.onload = im.onerror = null; done(ok); }
     function ready() { if (im.decode) im.decode().then(function () { finish(true); }, function () { finish(false); }); else finish(true); }
     if (im.complete) { if (im.naturalWidth) ready(); else finish(false); }
     else { im.onload = ready; im.onerror = function () { finish(false); }; }
@@ -1848,12 +1846,31 @@
     imgs.fieldAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
     imgs.utility = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
     imgs.utilityAlt = makeImg('ph-field-img', fieldSrc(look.wall, look.material));
-    keys = Object.keys(imgs); left = keys.length;
+    // The four focus images share a source. Frost and Tint also share it with the Dock.
+    keys = ['photo', 'bg', 'mat'];
+    if (imgs.field._src !== imgs.mat._src) keys.push('field');
+    left = keys.length;
     keys.forEach(function (k) { whenReady(imgs[k], function (ok) {
       allOk = allOk && ok;
       if (--left || token !== wallToken) return;
       done(allOk ? { key: bundleKey(look), imgs: imgs } : null);
     }); });
+  }
+  // Keep the visible Home layers ready while webOS runs another app.
+  function releaseArtwork() {
+    if (top().id !== 'home' || S.pending || S.previewBundle || !committedBundle) return;
+    IMG.bg.removeAttribute('src');
+    if (IMG.mat._src === IMG.field._src) return;
+    if (S.c.layout === 'list') IMG.mat.removeAttribute('src');
+    else if (top().f.zone === 'apps') {
+      ['field', 'fieldAlt', 'utility', 'utilityAlt'].forEach(function (k) { IMG[k].removeAttribute('src'); });
+    }
+  }
+  function restoreArtwork() {
+    Object.keys(IMG).forEach(function (k) {
+      var im = IMG[k];
+      if (im._src && !im.hasAttribute('src')) im.src = im._src;
+    });
   }
   function installBundle(bundle, look, previewOnly) {
     if (bundle) {
@@ -2056,7 +2073,7 @@
      used) cannot take focus from the remote's keys. */
   var pointerX = -1, pointerY = -1, wheelAt = 0;
   stage.addEventListener('mousemove', function (ev) {
-    var el, t = top(), v = V[t.id];
+    var el, t = top(), v = V[t.id], previous, fromApps;
     if (ev.screenX === pointerX && ev.screenY === pointerY) return;
     pointerX = ev.screenX; pointerY = ev.screenY; touched();
     // A moved pointer leaves Picture mode, after a short grace for the click that started it.
@@ -2064,11 +2081,15 @@
     el = pointTarget(ev.target);
     if (!el || !v.hover || t.lifted) return;
     norm();
-    if (v.hover(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id') || el.getAttribute('data-action'))) { norm(); render(); }
+    previous = S.sel; fromApps = t.id === 'home' && t.f.zone === 'apps';
+    if (v.hover(t, el.getAttribute('data-z'), +el.getAttribute('data-i'), el.getAttribute('data-id') || el.getAttribute('data-action'))) {
+      if (fromApps && moveDockFocus(t, previous)) return;
+      norm(); render();
+    }
   });
   // The wheel steps through the focused list, at most one item per WHEEL_MS.
   stage.addEventListener('wheel', function (ev) {
-    var t = top(), across = t.id === 'message' || t.id === 'home' && S.c.layout === 'dock', now = Date.now();
+    var t = top(), across = t.id === 'home' && S.c.layout === 'dock', now = Date.now();
     ev.preventDefault(); touched();
     if (t.id === 'picture') { wheelAt = now + 3 * WHEEL_MS; press('wake'); return; }
     if (!ev.deltaY || now - wheelAt < WHEEL_MS) return;
@@ -2107,10 +2128,22 @@
   document.addEventListener('visibilitychange', function () {
     heldKeys = {}; woken = {};
     // Picture mode ends when CleanFrame is hidden, so a return shows Home.
-    if (document.hidden) { wasHidden = true; if (top().id === 'picture') pop(); pauseRotation(); syncIdle(); syncShift(); clearTimeout(clockTimer); }
-    else { release(); reopened(); after(); updateClock(); focusStage(); }
+    if (document.hidden) {
+      wasHidden = true;
+      if (top().id === 'picture') pop();
+      pauseRotation(); syncIdle(); syncShift(); clearTimeout(clockTimer);
+      if (dockEdgeFrame) { window.cancelAnimationFrame(dockEdgeFrame); dockEdgeFrame = 0; }
+      releaseArtwork();
+    } else {
+      restoreArtwork(); release(); reopened(); after(); updateClock(); focusStage();
+    }
   });
-  document.addEventListener('webOSRelaunch', function () { reopened(); after(); });
+  document.addEventListener('webOSRelaunch', function () {
+    release();
+    if (top().id !== 'home') goScene('home');
+    else after();
+    reopened();
+  });
   window.addEventListener('resize', fit);
 
   /* Readable browser checks use the real state and actions, without fake outcomes. */

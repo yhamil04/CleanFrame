@@ -1,4 +1,4 @@
-# Interaction behaviour — 0.6.1
+# Interaction behaviour — 0.6.4
 
 This describes CleanFrame on LG webOS. Remote keys are the arrows, OK and Back (keyCode 461; `appinfo.json` sets `disableBackHistoryAPI` so Back reaches the app), Channel Up/Down, the number keys 0–9 and the four colour keys. In the browser preview, Enter is OK, Escape or Backspace is Back and Page Up/Down are Channel Up/Down.
 
@@ -9,9 +9,9 @@ This describes CleanFrame on LG webOS. Remote keys are the arrows, OK and Back (
 - List: Up/Down scrolls the apps without wrapping. Right enters the bottom-right controls, aligned with the clock above. Up/Down moves between the controls. Left or Back returns to the selected app. The list fades at both ends as it scrolls.
 - OK opens the selected item. Focus alone never launches an app. With no Home apps, OK opens the Home editor.
 - Icons-only apps and controls reveal their names when focused. App presentation and control presentation are independent.
-- Back from the app list or Dock opens **Leave Home?** with two actions: **Stay** (focused first) and **LG Home**. Left/Right moves between them; OK on LG Home opens LG's Home screen; Back or Stay closes the prompt.
+- Back on a Home app keeps the current selection. Use Settings → LG TV → LG Home to open LG’s launcher explicitly.
 - A panel keeps focus within its own controls. Back closes one panel at a time.
-- Returning to the running launcher keeps the selected app or panel item. There is no auto-return timer. Held OK and Back keys act once until the key is released.
+- If webOS simply restores visibility, for example after closing an overlay, the current panel stays open. When webOS sends a relaunch event, CleanFrame returns to Home with the selected app preserved. There is no auto-return timer. Held OK and Back keys act once until the key is released.
 - Number keys 1–9 open the matching Home app, moving focus to it first. 0 starts Picture mode. Red opens All apps, Green opens Live TV, Yellow opens Apps on Home and Blue opens Settings. These keys work only on Home; panels ignore them. Like OK and Back, a held number or colour key acts once.
 - Channel Up/Down move five apps along the Dock or List, without wrapping.
 
@@ -19,7 +19,7 @@ Without root, the remote's Home button and Back inside another app go to LG's Ho
 
 ## Pointer
 
-The Magic Remote pointer moves focus without OK. On Home, pointing at an app selects it; elsewhere it focuses the item, including All apps tabs and tiles, editor rows, Remove and the header, Settings rows, choices, wallpaper rows, input names and message buttons. Pointing at a wallpaper previews it like remote focus but never saves it. Inactive choices cannot take pointer focus. The pointer is ignored while an editor app is lifted. A click acts as OK. The wheel moves one item at a time (left/right on the Dock and in messages, up/down elsewhere); a fast flick moves one step.
+The Magic Remote pointer moves focus without OK. On Home, pointing at an app selects it; elsewhere it focuses the item, including All apps tabs and tiles, editor rows, Remove and the header, Settings rows, choices, wallpaper rows, input names and the launch error’s Back button. Pointing at a wallpaper previews it like remote focus but never saves it. Inactive choices cannot take pointer focus. The pointer is ignored while an editor app is lifted. A click acts as OK. The wheel moves one item at a time (left/right on the Dock, up/down elsewhere); a fast flick moves one step.
 
 ## Picture mode
 

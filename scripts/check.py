@@ -38,6 +38,7 @@ info = json.loads((app / 'appinfo.json').read_text())
 assert info.get('type') == 'web' and (app / info.get('main', '')).is_file(), 'webOS entry point missing'
 assert info['id'] == 'com.example.cleanframe', 'Keep the tracked app ID generic; put your own in .local/webos.json'
 assert info.get('version') == json.loads((root / 'package.json').read_text())['version'], 'appinfo/package versions differ'
+assert 'home' in info.get('appCategory', []), 'Declare CleanFrame as a Home candidate'
 assert info.get('disableBackHistoryAPI') is True, 'Back (461) must reach the app'
 for field, size in [('icon', 80), ('largeIcon', 130)]:
     data = (app / info[field]).read_bytes()
