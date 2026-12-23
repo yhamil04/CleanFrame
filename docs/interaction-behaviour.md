@@ -10,7 +10,7 @@ All apps, Settings, the Inputs list and the rename choices show a legend of the 
 - Dock: Left/Right moves through the apps without wrapping. Up reaches the controls; Left/Right moves between them; Down or Back returns to the selected app.
 - List: Up/Down moves through the apps without wrapping. Right reaches the controls; Left/Right moves between them; Left from the first control, Up or Back returns to the selected app.
 - OK opens the selected app. Focus alone never launches anything. Back on a Home app stays on Home; use Settings → TV → LG Home to open LG's launcher.
-- **Hold OK** on an app (about half a second) opens its menu: Open, Move and Remove from Home. Because of this, OK on a Home app, an input or an All apps tile acts when the key is released, and another key pressed while OK is down cancels that OK. Everywhere else OK acts when pressed.
+- **Hold OK** on an app (about half a second) opens its menu: Open, Move and Remove from Home. Because of this, OK on a Home app, an input or an All apps tile acts when the key is released, and another key or a wheel step while OK is down cancels that OK. Everywhere else OK acts when pressed.
 - Move lifts the app. Left/Right (Dock) or Up/Down (List) carries it, OK places it and saves the order, Back puts it back. Other keys wait until the move ends.
 - Number keys 1–9 open the matching Home app. 0 starts Picture mode. Red opens All apps, Green switches to Live TV, Yellow opens Settings → Home apps and Blue opens Settings. These keys work only on Home. A held OK, Back, number or colour key acts once.
 - With icons alone, the app or control in focus still shows its name.
